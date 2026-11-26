@@ -1811,7 +1811,7 @@ textarea {
   padding: 0;
 }
 
-.journey li {
+.journey > li {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr);
   gap: 0.9rem;
@@ -1819,7 +1819,7 @@ textarea {
   position: relative;
 }
 
-.journey li::before {
+.journey > li::before {
   content: '';
   position: absolute;
   left: 15px;
@@ -1829,7 +1829,7 @@ textarea {
   background: var(--line);
 }
 
-.journey li:last-child::before {
+.journey > li:last-child::before {
   display: none;
 }
 
@@ -1869,6 +1869,11 @@ textarea {
   padding-left: 1.1rem;
   color: var(--muted);
   font-size: 0.92rem;
+  list-style: disc;
+}
+
+.journey .step ul li {
+  margin-bottom: 0.2rem;
 }
 
 /* Sign-in box (staff login, student PIN) */
