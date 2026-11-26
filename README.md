@@ -59,10 +59,21 @@ All of section 7 lives in `src/hifdh/rules.ts`, with automated tests in
 `src/hifdh/rules.test.ts` (`npm test`). The deploy runs the tests first and
 stops if any fail.
 
+## Design
+
+The portal follows a side-menu layout: a dark side menu grouped Teaching,
+Students, Set-up and Data (teachers see Teaching only), a sticky top bar with
+the group and term, and a bottom button bar on phones. Colours are the
+organisation's own (navy and teal), set in one block at the top of
+`src/styles/theme.css`. Building blocks (page heads, panels, stat tiles,
+dialogs, icons) live in `src/ui`.
+
 ## Setup
 
 1. In the Supabase SQL editor, run `supabase/setup.sql`, then
-   `supabase/hifdh.sql`. Both are safe to run again.
+   `supabase/hifdh.sql`, then `supabase/hifdh-class-days.sql` (class days per
+   group for the home page) and `supabase/hifdh-student-view.sql` (the Quran
+   map, and teachers sharing notes with students). All are safe to run again.
 2. If this is a brand-new database, set the first codes once (see the bottom
    of `setup.sql`). Both groups start with the existing teacher code; give each
    group its own on the **Codes** page.

@@ -5,16 +5,21 @@ import { useAuth } from '../../context/AuthContext'
 import { formatUKDate } from '../../lib/dates'
 import { colourClass, ColourLegend } from '../../hifdh/components'
 import { selfCheckKey, type StudentView } from '../../hifdh/model'
+import { CurrentJuz, entryColour, entryLines, ResultButton } from '../../hifdh/StaffCells'
 import { currentWeekNumber, isRevisionLine, testJuz, type Line, type WeekCell } from '../../hifdh/rules'
 import { useTerm } from '../../hifdh/TermContext'
+import { Icon, PageHead, Stat } from '../../ui'
+
+type Show = 'all' | 'todo' | 'done'
 
 export default function Record() {
   const { isAdmin } = useAuth()
-  const { view, term, today, initials, setInitials } = useTerm()
+  const { view, term, group, today, initials, setInitials } = useTerm()
   const weeks = view?.payload.weeks ?? []
   const [week, setWeek] = useState<number | null>(null)
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [filter, setFilter] = useState('')
+  const [show, setShow] = useState<Show>('all')
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -23,19 +28,43 @@ export default function Record() {
 
   const students = useMemo(() => {
     const q = filter.trim().toLowerCase()
-    return (view?.students ?? []).filter((s) => !q || s.student.display_name.toLowerCase().includes(q) || s.student.code.toLowerCase().includes(q))
-  }, [view, filter])
+    return (view?.students ?? []).filter((s) => {
+      if (q && !s.student.display_name.toLowerCase().includes(q) && !s.student.code.toLowerCase().includes(q)) return false
+      if (week === null || show === 'all') return true
+      return show === 'done' ? isRecorded(s, week) : !isRecorded(s, week)
+    })
+  }, [view, filter, show, week])
+
+  const head = (sub?: string) => (
+    <PageHead eyebrow={['Teaching', group?.name, term?.name].filter(Boolean).join(' · ')} title="Record" sub={sub} />
+  )
 
   if (!term) {
-    return <EmptyState text={isAdmin ? 'No term yet. Create one on the Terms tab.' : 'No term has been set up for your group yet.'} />
+    return (
+      <>
+        {head()}
+        <EmptyState text={isAdmin ? 'No term yet. Create one under Set-up › Terms.' : 'No term has been set up for your group yet.'} />
+      </>
+    )
   }
-  if (!view || week === null) return null
+  if (!view || week === null) return head()
   if (view.students.length === 0) {
-    return <EmptyState text={isAdmin ? 'No students in this term yet. Add them on the Students tab or import the Excel sheets.' : 'No students in this term yet.'} />
+    return (
+      <>
+        {head()}
+        <EmptyState
+          text={isAdmin ? 'No students in this term yet. Add them under Students, or import the Excel sheets under Data › Import.' : 'No students in this term yet.'}
+        />
+      </>
+    )
   }
 
   const wk = weeks.find((w) => w.week_number === week)
   const done = view.students.filter((s) => isRecorded(s, week)).length
+  const absent = view.students.filter((s) => s.absentWeeks.has(week)).length
+  const testsDue = view.students.filter((s) =>
+    s.lines.some((l) => s.cells.get(l.id)?.some((c) => c.week === week && c.isTest && c.kind === 'empty')),
+  ).length
 
   function toggle(id: string) {
     setOpen((prev) => {
@@ -48,6 +77,15 @@ export default function Record() {
 
   return (
     <div>
+      {head(`Week ${week} · ${wk ? formatUKDate(wk.class_date) : ''}${wk?.cancelled ? ' · no class this week' : ''}`)}
+
+      <div className="stats">
+        <Stat value={`${done}/${view.students.length}`} label="Recorded this week" tone={done === view.students.length ? 'good' : undefined} />
+        <Stat value={view.students.length - done} label="Still to record" onClick={() => setShow('todo')} />
+        <Stat value={absent} label="Absent" tone={absent ? 'crit' : undefined} />
+        <Stat value={testsDue} label="Juz tests due" tone={testsDue ? 'warn' : undefined} />
+      </div>
+
       <div className="rec-toolbar no-print">
         <div className="field">
           <label htmlFor="rec-week">Week</label>
@@ -71,24 +109,31 @@ export default function Record() {
             title="Added to each result. Change it if someone else tested."
           />
         </div>
-        <div className="field" style={{ flex: 1, minWidth: 140 }}>
+        <div className="field rec-find">
           <label htmlFor="rec-filter">Find</label>
-          <input id="rec-filter" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Name or ID" />
+          <input id="rec-filter" type="search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Name or ID" />
         </div>
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm"
-          onClick={() => setOpen(open.size ? new Set() : new Set(students.map((s) => s.student.id)))}
-        >
+        <div className="viewtoggle" role="group" aria-label="Show">
+          {(
+            [
+              ['all', 'All'],
+              ['todo', 'To do'],
+              ['done', 'Done'],
+            ] as [Show, string][]
+          ).map(([k, l]) => (
+            <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)}>
+              {l}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="btn btn-sm" onClick={() => setOpen(open.size ? new Set() : new Set(students.map((s) => s.student.id)))}>
           {open.size ? 'Close all' : 'Open all'}
         </button>
       </div>
 
-      <p className="muted" style={{ margin: '4px 0 8px' }}>
-        {done} of {view.students.length} recorded for week {week}
-        {wk?.cancelled && ' · this week is cancelled (no class)'}
-      </p>
       {error && <ErrorBanner text={error} />}
+
+      {students.length === 0 && <EmptyState text={show === 'todo' ? 'Everyone is recorded for this week.' : 'Nobody matches.'} />}
 
       {students.map((sv) => (
         <StudentCard
@@ -124,10 +169,11 @@ function StudentCard({
   onToggle: () => void
   onError: (e: string | null) => void
 }) {
-  const { setAbsent } = useTerm()
+  const { setAbsent, view } = useTerm()
   const absent = sv.absentWeeks.has(week)
   const juz = sv.juz.get(week)
-  const doneLines = sv.lines.filter((l) => l.has_done)
+  const lines = entryLines(sv)
+  const recorded = isRecorded(sv, week)
 
   async function run(fn: () => Promise<void>) {
     onError(null)
@@ -139,26 +185,31 @@ function StudentCard({
   }
 
   return (
-    <div className="rec-student">
+    <div className={`rec-student ${open ? 'is-open' : ''} ${recorded ? 'is-done' : ''}`}>
       <div className="rec-student__head">
         <button type="button" className="rec-student__name" onClick={onToggle} aria-expanded={open}>
-          <span className={sv.student.is_teacher ? 'teacher-name' : ''}>{sv.student.display_name}</span>
-          {sv.student.status === 'left' && <span className="chip chip--left"> left</span>}
-          <span className="rec-student__summary">
-            {sv.student.code}
-            {juz ? ` · Juz ${juz}` : ''}
-            {sv.partners.length > 0 ? ` · partner: ${sv.partners.join(' & ')}` : ''}
+          <Icon name="chevron" className="ico rec-chev" />
+          <span>
+            <span className={sv.student.is_teacher ? 'teacher-name' : ''}>{sv.student.display_name}</span>
+            {sv.student.status === 'left' && <span className="chip chip--left"> Left</span>}
+            <span className="rec-student__summary">
+              {sv.student.code}
+              {juz ? ` · Juz ${juz}` : ''}
+              {sv.partners.length > 0 ? ` · partner: ${sv.partners.join(' & ')}` : ''}
+            </span>
           </span>
         </button>
         <span className="rec-dots" aria-hidden="true">
-          {doneLines.map((l) => {
-            const c = sv.cells.get(l.id)?.find((x) => x.week === week)
-            return <span key={l.id} className={`rec-dot ${c ? colourClass(c.colour) : ''}`} />
-          })}
+          {lines
+            .filter((l) => l.has_done)
+            .map((l) => {
+              const c = sv.cells.get(l.id)?.find((x) => x.week === week)
+              return <span key={l.id} className={`rec-dot ${c ? colourClass(entryColour(c)) : ''}`} />
+            })}
         </span>
         <button
           type="button"
-          className={`btn btn-sm rec-absent-btn ${absent ? 'is-on' : 'btn-ghost'}`}
+          className={`btn btn-sm rec-absent-btn ${absent ? 'is-on' : ''}`}
           aria-pressed={absent}
           onClick={() => run(() => setAbsent(sv.student.id, week, !absent))}
         >
@@ -167,19 +218,22 @@ function StudentCard({
       </div>
       {open && !absent && (
         <div>
-          {sv.lines.map((line) => {
+          <div className="rec-line rec-line--juz">
+            <CurrentJuz sv={sv} weeks={view?.payload.weeks ?? []} fromWeek={week} compact onError={onError} />
+          </div>
+          {lines.map((line) => {
             const cell = sv.cells.get(line.id)?.find((c) => c.week === week)
             if (!cell) return null
             return <LineRow key={line.id} sv={sv} line={line} cell={cell} week={week} run={run} />
           })}
-          <div className="rec-line">
-            <Link to={`/staff/student/${sv.student.id}`} className="btn btn-ghost btn-sm">
-              Open full record, targets and notes →
+          <div className="rec-line rec-line--foot">
+            <Link to={`/staff/student/${sv.student.id}`} className="linkbtn">
+              Full record, targets and notes →
             </Link>
           </div>
         </div>
       )}
-      {open && absent && <p className="rec-line muted">Marked absent for week {week}. Every line is recorded as Absent.</p>}
+      {open && absent && <p className="rec-line muted">Marked absent for week {week}. Every item is recorded as Absent.</p>}
     </div>
   )
 }
@@ -207,7 +261,7 @@ function LineRow({
     return (
       <div className="rec-line">
         <span className="rec-line__label">{line.label}</span>
-        <span>{line.type === 'juz' ? (sv.juz.get(week) ? `Juz ${sv.juz.get(week)}` : '—') : cell.target ?? '—'}</span>
+        <span>{cell.target ?? '—'}</span>
       </div>
     )
   }
@@ -217,21 +271,22 @@ function LineRow({
   const passedJuz = cell.isTest && cell.kind === 'pass' ? testJuz(cell.target) : null
   const juzLine = sv.lines.find((l) => l.type === 'juz')
   const nextWeek = view?.payload.weeks.find((w) => w.week_number === week + 1)
+  const colour = entryColour(cell)
 
   return (
-    <div className="rec-line">
-      <div>
-        <span className="rec-line__label">{line.label}</span>{' '}
+    <div className={`rec-line rec-line--item ${colourClass(colour)}`}>
+      <div className="rec-line__what">
+        <span className="rec-line__label">{line.label}</span>
         {cell.target ? (
-          <span className={`rec-line__target ${colourClass(cell.targetColour)}`}>
-            {isRevisionLine(line) && !cell.overridden ? 'Revise: ' : ''}
+          <span className="rec-line__target">
+            {isRevisionLine(line) && !cell.overridden && !cell.isTest ? 'Revise ' : ''}
             {cell.target}
           </span>
         ) : (
-          <span className="muted">no target</span>
+          <span className="muted small">no target</span>
         )}
-        {cell.carried && cell.plan && cell.plan !== cell.target && <div className="rec-line__plan">Plan: {cell.plan}</div>}
-        {selfChecked && <div className="rec-selfcheck">✓ Student says they revised with their partner</div>}
+        {cell.carried && cell.plan && cell.plan !== cell.target && <span className="rec-line__plan">Plan: {cell.plan}</span>}
+        {selfChecked && <span className="rec-selfcheck">✓ Student says they revised with their partner</span>}
       </div>
       <div className="rec-buttons">
         {cell.isTest ? (
@@ -261,7 +316,7 @@ function LineRow({
             />
           </>
         )}
-        {cell.result?.initials && <span className="muted">{cell.result.initials}</span>}
+        {cell.result?.initials && <span className="rec-initials-tag">{cell.result.initials}</span>}
       </div>
       {passedJuz && juzLine && nextWeek && passedJuz > 1 && (
         <button
@@ -273,13 +328,5 @@ function LineRow({
         </button>
       )}
     </div>
-  )
-}
-
-function ResultButton({ label, on, colour, onClick }: { label: string; on: boolean; colour: string; onClick: () => void }) {
-  return (
-    <button type="button" className={`rec-btn ${on ? `is-on c-${colour}` : ''}`} aria-pressed={on} onClick={onClick}>
-      {label}
-    </button>
   )
 }

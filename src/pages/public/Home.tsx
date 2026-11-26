@@ -1,140 +1,140 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import SiteHeader from '../../components/SiteHeader'
 import TipsMarquee from '../../components/TipsMarquee'
-import PublicNav from '../../components/PublicNav'
 import InterestForm from '../../components/InterestForm'
-import SiteFooter from '../../components/SiteFooter'
+import PublicLayout from '../../components/PublicLayout'
 import { getActiveTips } from '../../lib/api'
-import { GALLERY, HERO, HIGHLIGHTS, STORIES, STRUCTURE } from '../../content/home'
+import { getPublicGroups, type PublicGroup } from '../../hifdh/api'
+import { FAQS, HERO, HIGHLIGHTS, LESSONS } from '../../content/home'
 import type { Tip } from '../../lib/types'
+import { Icon, Panel, type IconName } from '../../ui'
 
 export default function Home() {
   const [tips, setTips] = useState<Tip[]>([])
+  const [groups, setGroups] = useState<PublicGroup[] | null>(null)
   const formRef = useRef<HTMLElement>(null)
-  const lookupRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     getActiveTips().then(setTips).catch(() => setTips([]))
+    getPublicGroups()
+      .then((g) => setGroups(Array.isArray(g) ? g : []))
+      .catch(() => setGroups([]))
   }, [])
 
-  // The app uses HashRouter, so in-page #anchors would be read as routes —
-  // scroll to the form directly instead.
+  // The app uses HashRouter, so in-page #anchors would be read as routes: scroll directly instead.
   function scrollToForm() {
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
-  function scrollToLookup() {
-    lookupRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    lookupRef.current?.querySelector('input')?.focus({ preventScroll: true })
-  }
+  const shown: PublicGroup[] =
+    groups && groups.length
+      ? groups
+      : [
+          { id: 1, name: 'Brothers', class_days: null, class_time: null },
+          { id: 2, name: 'Sisters', class_days: null, class_time: null },
+        ]
 
   return (
-    <div className="app-shell">
-      <SiteHeader />
-      <TipsMarquee tips={tips} />
-      <main className="page">
-        <PublicNav />
-
-        <section className="hero">
+    <PublicLayout strip={<TipsMarquee tips={tips} />}>
+      <section className="hero">
+        <div>
           <p className="hero__eyebrow">{HERO.eyebrow}</p>
-          <h2 className="hero__title">{HERO.title}</h2>
+          <h1 className="hero__title">{HERO.title}</h1>
           <p className="hero__subtitle">{HERO.subtitle}</p>
           <div className="hero__actions">
-            <button type="button" className="btn btn-accent" onClick={scrollToForm}>
+            <button type="button" className="btn btn-hl" onClick={scrollToForm}>
               Register interest
             </button>
-            <button type="button" className="btn btn-hero-ghost" onClick={scrollToLookup}>
-              Already enrolled? View my record
-            </button>
+            <Link to="/record" className="btn btn-onbrand">
+              Already enrolled? My record
+            </Link>
           </div>
-        </section>
-
-        <section className="home-section home-lookup" ref={lookupRef}>
-          <div className="card">
-            <h2 className="mt-0">Students: view your record</h2>
-            <p>
-              Open the <strong>personal link</strong> your teacher sent you and enter your 4-digit PIN. You'll see this week's targets, your
-              10-week record, your revision partner and your progress.
-            </p>
-            <p className="muted">
-              Teachers: <Link to="/staff/login">Staff login</Link>
-            </p>
+        </div>
+        <div className="hero__days">
+          <div className="hero__arabic" lang="ar">
+            وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ
           </div>
-        </section>
-
-        <section className="home-section">
-          <div className="highlight-grid">
-            {HIGHLIGHTS.map((h) => (
-              <div className="highlight" key={h.title}>
-                <div className="highlight__icon" aria-hidden="true">
-                  {h.icon}
-                </div>
-                <h3>{h.title}</h3>
-                <p className="muted">{h.text}</p>
+          <span className="eyebrow">Class days</span>
+          {shown.map((g) => (
+            <div className="dayrow" key={g.id}>
+              <i style={{ background: /sister/i.test(g.name) ? '#c79ae0' : 'var(--hl)' }} />
+              <div>
+                <b>{g.name}</b>
+                <span>
+                  {g.class_days || 'Days confirmed when you register'}
+                  {g.class_time ? ` · ${g.class_time}` : ''}
+                </span>
               </div>
-            ))}
-          </div>
-        </section>
+            </div>
+          ))}
+        </div>
+      </section>
 
-        <section className="home-section">
-          <h2 className="section-title">How the 10 weeks work</h2>
-          <p className="section-lede muted">Every week follows the same rhythm: recite, get feedback, set the next portion.</p>
-          <ol className="timeline">
-            {STRUCTURE.map((w) => (
-              <li className="timeline__item" key={w.weeks}>
-                <span className="timeline__weeks">{w.weeks}</span>
-                <div>
-                  <h3>{w.title}</h3>
-                  <p className="muted">{w.text}</p>
+      <section className="section">
+        <div className="grid g4">
+          {HIGHLIGHTS.map((h) => (
+            <div className="feature" key={h.title}>
+              <span className="fi">
+                <Icon name={h.icon as IconName} />
+              </span>
+              <b>{h.title}</b>
+              <p>{h.text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="section grid g2" style={{ alignItems: 'start' }}>
+        <Panel title="How the course works">
+          <p className="muted" style={{ marginTop: -4 }}>
+            Each term runs for 10 weekly classes and follows the same pattern.
+          </p>
+          <ol className="journey">
+            {LESSONS.map((l, i) => (
+              <li key={l.when}>
+                <span className={`dot ${i === LESSONS.length - 1 ? 'hl' : ''}`}>{i === 0 ? '1' : i === LESSONS.length - 1 ? '10' : '2–9'}</span>
+                <div className="step">
+                  <span className="eyebrow">{l.when}</span>
+                  <b>{l.title}</b>
+                  <ul>
+                    {l.points.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
                 </div>
               </li>
             ))}
           </ol>
-        </section>
+        </Panel>
+        <div className="stack">
+          <Panel title="Students: your record" accent="info">
+            <p>
+              Open the <strong>personal link</strong> your teacher sent you and enter your 4-digit PIN. You will see this week’s targets,
+              your 10-week record, your revision partner and your progress.
+            </p>
+            <Link to="/record" className="btn btn-secondary btn-sm">
+              How to open my record
+            </Link>
+          </Panel>
+          <Panel title="Questions" flush>
+            <ul className="list">
+              {FAQS.map((f) => (
+                <li key={f.q} className="row" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+                  <b>{f.q}</b>
+                  <span className="muted small">{f.a}</span>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </div>
+      </section>
 
-        <section className="home-section">
-          <h2 className="section-title">Success stories</h2>
-          <div className="story-grid">
-            {STORIES.map((s) => (
-              <figure className="story" key={s.name}>
-                <span className="story__stat">{s.stat}</span>
-                <blockquote>“{s.quote}”</blockquote>
-                <figcaption>
-                  <strong>{s.name}</strong> · <span className="muted">{s.role}</span>
-                </figcaption>
-              </figure>
-            ))}
-          </div>
-        </section>
-
-        <section className="home-section">
-          <h2 className="section-title">Gallery</h2>
-          <div className="gallery">
-            {GALLERY.map((g, i) => (
-              <figure className="gallery__item" key={g.caption}>
-                {g.src ? (
-                  <img src={g.src} alt={g.caption} loading="lazy" />
-                ) : (
-                  <div className={`gallery__placeholder gallery__placeholder--${i % 3}`}>
-                    <span>Photo coming soon</span>
-                  </div>
-                )}
-                <figcaption>{g.caption}</figcaption>
-              </figure>
-            ))}
-          </div>
-        </section>
-
-        <section className="home-section" ref={formRef}>
-          <div className="card interest-card">
-            <h2 className="section-title mt-0">Interested in joining?</h2>
-            <p className="muted">Leave your details and the class admin will get back to you with dates and next steps.</p>
-            <InterestForm />
-          </div>
-        </section>
-      </main>
-      <SiteFooter />
-    </div>
+      <section className="section" ref={formRef}>
+        <Panel title="Interested in joining?">
+          <p className="muted">Leave your details and the class admin will get back to you with dates and next steps.</p>
+          <InterestForm />
+        </Panel>
+      </section>
+    </PublicLayout>
   )
 }

@@ -147,5 +147,7 @@ export interface AuditEntry {
 
 export interface StudentOpenPayload {
   student: { id: string; code: string; display_name: string; group: string }
+  /** Mushaf pages (1-604) on the student's Quran map. Missing until hifdh-student-view.sql is run. */
+  memorised?: number[]
   terms: TermPayload[]
 }

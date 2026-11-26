@@ -4,6 +4,7 @@ import { EmptyState } from '../../components/LoadingAndEmpty'
 import { formatUKDate } from '../../lib/dates'
 import { currentWeekNumber, isRevisionLine } from '../../hifdh/rules'
 import { useTerm } from '../../hifdh/TermContext'
+import { PageHead, Panel } from '../../ui'
 
 interface Item {
   id: string
@@ -12,7 +13,7 @@ interface Item {
 }
 
 export default function ThisWeek() {
-  const { view, term, today } = useTerm()
+  const { view, term, group, today } = useTerm()
   const weeks = view?.payload.weeks ?? []
   const [week, setWeek] = useState<number | null>(null)
 
@@ -21,6 +22,7 @@ export default function ThisWeek() {
   }, [weeks, week, today])
 
   if (!term || !view || week === null) return <EmptyState text="No term selected." />
+  const wk = weeks.find((w) => w.week_number === week)
 
   const behind: Item[] = []
   const absent: Item[] = []
@@ -54,45 +56,48 @@ export default function ThisWeek() {
 
   return (
     <div>
-      <div className="flex-between flex-wrap gap-2">
-        <h2 className="mt-0">This week</h2>
-        <select aria-label="Week" value={week} onChange={(e) => setWeek(Number(e.target.value))}>
-          {weeks.map((w) => (
-            <option key={w.week_number} value={w.week_number}>
-              Week {w.week_number} · {formatUKDate(w.class_date)}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="summary-grid">
-        <SummaryList title="Behind" items={behind} empty="Everyone is on track." />
-        <SummaryList title="Absent" items={absent} empty="Nobody marked absent." />
-        <SummaryList title="Revision not done" items={revisionNotDone} empty="All revision done (or not yet due)." />
-        <SummaryList title="Juz tests due" items={testsDue} empty="No tests due." />
-        <SummaryList title="Test results" items={testResults} empty="No test results this week." />
+      <PageHead
+        eyebrow={['Teaching', group?.name, term.name].filter(Boolean).join(' · ')}
+        title="This week"
+        sub={wk ? `Who needs attention in week ${week} (${formatUKDate(wk.class_date)}).` : undefined}
+        actions={
+          <select aria-label="Week" value={week} onChange={(e) => setWeek(Number(e.target.value))}>
+            {weeks.map((w) => (
+              <option key={w.week_number} value={w.week_number}>
+                Week {w.week_number} · {formatUKDate(w.class_date)}
+              </option>
+            ))}
+          </select>
+        }
+      />
+      <div className="grid g3 summary-grid">
+        <SummaryList title="Behind" accent="crit" items={behind} empty="Everyone is on track." />
+        <SummaryList title="Absent" accent="warn" items={absent} empty="Nobody marked absent." />
+        <SummaryList title="Revision not done" accent="info" items={revisionNotDone} empty="All revision done (or not yet due)." />
+        <SummaryList title="Juz tests due" accent="test" items={testsDue} empty="No tests due." />
+        <SummaryList title="Test results" accent="good" items={testResults} empty="No test results this week." />
       </div>
     </div>
   )
 }
 
-function SummaryList({ title, items, empty }: { title: string; items: Item[]; empty: string }) {
+function SummaryList({ title, items, empty, accent }: { title: string; items: Item[]; empty: string; accent: string }) {
   return (
-    <div className="card">
-      <h3 className="mt-0">
-        {title} <span className="chip">{items.length}</span>
-      </h3>
+    <Panel title={title} count={items.length} accent={accent} flush>
       {items.length === 0 ? (
-        <p className="muted">{empty}</p>
+        <p className="empty">{empty}</p>
       ) : (
-        <ul>
+        <ul className="list">
           {items.map((i, idx) => (
             <li key={`${i.id}-${idx}`}>
-              <Link to={`/staff/student/${i.id}`}>{i.name}</Link>
-              {i.detail && <span className="muted"> · {i.detail}</span>}
+              <Link className="row" to={`/staff/student/${i.id}`}>
+                <span className="ref">{i.name}</span>
+                {i.detail && <span className="q">{i.detail}</span>}
+              </Link>
             </li>
           ))}
         </ul>
       )}
-    </div>
+    </Panel>
   )
 }

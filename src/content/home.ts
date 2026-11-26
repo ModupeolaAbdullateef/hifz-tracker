@@ -1,102 +1,76 @@
-// Homepage copy. Everything here is PLACEHOLDER text — edit freely.
-// The success stories below are made up and must be replaced with real
-// ones (with the student's/parent's permission) before going live.
+// Home page copy (story A11). Class days and times per group are set by the
+// admin under Set-up › Terms and loaded from the portal, so they are not here.
 
 export const HERO = {
-  eyebrow: 'Thursdays · 10 weeks',
-  title: 'Memorise the Qur’an, one Thursday at a time',
+  eyebrow: 'Online Hifdh classes · 10-week terms',
+  title: 'Memorise the Qur’an with a teacher, one lesson at a time',
   subtitle:
-    'A friendly, structured 10-week Hifdh class for children and adults. Weekly one-to-one recitation, clear targets, and a progress record you and your family can follow online.',
+    'Separate classes for brothers and sisters. Each lesson you recite your new portion, revise a set part with your revision partner, and get tajweed support when you need it. Your record is online, so you always know what to prepare.',
 }
 
 export const HIGHLIGHTS = [
-  { icon: '📖', title: 'Weekly recitation', text: 'Recite your new and old Hifdh to a teacher every Thursday.' },
-  { icon: '🎯', title: 'Clear targets', text: 'Set a personal page target and see your progress ring fill up.' },
-  { icon: '🏅', title: 'Badges & certificate', text: 'Earn badges along the way and a certificate at the end.' },
-  { icon: '👪', title: 'Family can follow', text: 'Parents can check the weekly record with the student code.' },
-]
+  {
+    icon: 'pen',
+    title: 'Recite every lesson',
+    text: 'Recite your new Hifdh to a teacher each lesson. Your teacher sets the next portion with you.',
+  },
+  {
+    icon: 'link',
+    title: 'Revise with a partner',
+    text: 'You are paired with a revision partner (or a group of three) and revise a set portion each week.',
+  },
+  {
+    icon: 'book',
+    title: 'Tajweed support',
+    text: 'Help with your tajweed as it comes up in your own portion, if you need it.',
+  },
+  {
+    icon: 'chart',
+    title: 'Your record online',
+    text: 'Open your record from your personal link: this week’s targets, your 10 weeks, your juz and attendance.',
+  },
+] as const
 
-export interface WeekPlan {
-  weeks: string
+export interface LessonStep {
+  when: string
   title: string
-  text: string
+  points: string[]
 }
 
-export const STRUCTURE: WeekPlan[] = [
+/** How the course works: the real lesson pattern. */
+export const LESSONS: LessonStep[] = [
   {
-    weeks: 'Week 1',
-    title: 'Welcome & assessment',
-    text: 'Meet your teacher, a short recitation assessment, and agree a personal target for the 10 weeks.',
+    when: 'First lesson',
+    title: 'Welcome and induction',
+    points: ['Welcome and induction to the class', 'Reading your new Hifdh with your teacher'],
   },
   {
-    weeks: 'Weeks 2–3',
-    title: 'Building the habit',
-    text: 'Short daily portions, the three-part routine (new, old, revision) and core memorisation techniques.',
+    when: 'Each lesson',
+    title: 'Recite, revise, improve',
+    points: [
+      'Recite your new portion to your teacher',
+      'Revise the part you were set (with your revision partner before class)',
+      'Tajweed support, if needed',
+    ],
   },
   {
-    weeks: 'Weeks 4–5',
-    title: 'Tajweed in practice',
-    text: 'Focus on correct makharij and common tajweed rules as they appear in your own portion.',
-  },
-  {
-    weeks: 'Week 6',
-    title: 'Mid-point review',
-    text: 'Recite everything memorised so far, review progress against your target and adjust the plan.',
-  },
-  {
-    weeks: 'Weeks 7–9',
-    title: 'Momentum & consolidation',
-    text: 'Increase new Hifdh where possible while keeping revision strong so nothing is forgotten.',
-  },
-  {
-    weeks: 'Week 10',
-    title: 'Final recitation & celebration',
-    text: 'Recite your full portion, receive your certificate, and plan how to keep going after the class.',
+    when: 'Last lesson',
+    title: 'New Hifdh and a mini graduation',
+    points: ['Your new Hifdh for the term', 'A mini graduation to mark how far you have come'],
   },
 ]
 
-export interface Story {
-  name: string
-  role: string
-  quote: string
-  stat: string
-}
-
-export const STORIES: Story[] = [
+export const FAQS = [
   {
-    name: 'Aisha, age 11',
-    role: 'Student',
-    quote:
-      'I used to forget what I learned by the next week. Doing a little bit every day and seeing my badges made me want to keep going.',
-    stat: 'Memorised Juz ʿAmma',
+    q: 'Who are the classes for?',
+    a: 'Anyone who can read the Qur’an and wants to memorise with a teacher, whether starting out or continuing their Hifdh. Brothers and sisters have separate classes and teachers.',
   },
   {
-    name: 'Yusuf’s mum',
-    role: 'Parent',
-    quote:
-      'Being able to see his weekly notes online meant we knew exactly what to practise at home. He has never been this consistent.',
-    stat: '10/10 weeks attended',
+    q: 'How long is a term?',
+    a: 'Each term is 10 weekly classes. You can carry on into the next term, and your earlier terms stay on your record.',
   },
   {
-    name: 'Ibrahim, adult learner',
-    role: 'Student',
-    quote:
-      'I always wanted to start Hifdh but didn’t know how. The structure and the weekly check-in gave me the accountability I needed.',
-    stat: '12 pages of new Hifdh',
+    q: 'How do I see my progress?',
+    a: 'Every student gets a personal link and a 4-digit PIN. It opens your own record on your phone. Nobody else can see it.',
   },
-]
-
-export interface GalleryItem {
-  caption: string
-  /** Optional image URL. Leave undefined to show a placeholder tile. */
-  src?: string
-}
-
-export const GALLERY: GalleryItem[] = [
-  { caption: 'Thursday class in session' },
-  { caption: 'One-to-one recitation' },
-  { caption: 'Certificate day' },
-  { caption: 'Tajweed workshop' },
-  { caption: 'Our classroom' },
-  { caption: 'End-of-term celebration' },
 ]

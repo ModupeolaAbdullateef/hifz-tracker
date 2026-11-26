@@ -26,6 +26,8 @@ export interface ImportStudent {
   absent_weeks: number[]
   lines: ImportLine[]
   notes: { author: string; text: string }[]
+  /** Current juz from the name row (column D), e.g. "Juz 6". */
+  current_juz?: string | null
   excel: { totalMemorised: number | null; expected: number | null; projected: number | null; status: string | null; weeksAbsent: number | null; attendance: number | null }
 }
 
@@ -55,6 +57,37 @@ function text(v: Cell | undefined): string {
   if (v === null || v === undefined) return ''
   if (v instanceof Date) return isoDate(v)
   return String(v).trim()
+}
+
+/** One line label: the sheet uses a line break between the title and its detail. */
+function cleanLabel(s: string): string {
+  return s.split(/\r?\n/).map((p) => p.trim()).filter(Boolean).join(' · ')
+}
+
+/** A typed result such as "Y MMA", "`N" or "2.5". Stray symbols in front are dropped. */
+function readResult(v: Cell): { value: string; initials: string | null } {
+  const raw = (typeof v === 'number' ? String(v) : text(v)).replace(/^[^\w]+/, '')
+  return splitValueAndInitials(raw)
+}
+
+/**
+ * "Juz 5 Test - Pass", "Juz 5 Test PASS AB" -> plan "Juz 5 Test" and result Pass.
+ * " Juz 1-5 Test" -> plan only.
+ */
+export function splitTestCell(raw: string): { plan: string; result: { value: string; initials: string | null } | null } {
+  const t = raw.trim().replace(/\s+/g, ' ')
+  const m = /^(.*\btest\b)\s*[-–:,]?\s*(pass(?:ed)?|fail(?:ed)?|redo)?\s*([A-Za-z]{2,4})?\s*$/i.exec(t)
+  if (!m || !m[2]) return { plan: t, result: null }
+  return { plan: m[1].trim(), result: splitValueAndInitials(m[2] + (m[3] ? ` ${m[3]}` : '')) }
+}
+
+/** Reads the sheet from A1 even when its used range starts further right (the real sheets start at B). */
+function rowsFromA1(XLSX: typeof import('xlsx'), ws: WorkSheet): Cell[][] {
+  const ref = ws['!ref']
+  if (!ref) return []
+  const r = XLSX.utils.decode_range(ref)
+  const range = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: r.e })
+  return XLSX.utils.sheet_to_json<Cell[]>(ws, { header: 1, raw: true, defval: null, range, blankrows: true })
 }
 
 function num(v: Cell | undefined): number | null {
@@ -126,8 +159,13 @@ function commentsByRow(ws: WorkSheet, decodeCell: (a: string) => { r: number; c:
     const { r } = decodeCell(addr)
     const list = out.get(r) ?? []
     for (const c of cell.c) {
-      const t = (c.t ?? '').replace(/^\[Threaded comment\][\s\S]*?Comment:\s*/i, '').trim()
-      if (t) list.push({ author: (c.a ?? 'MMA').replace(/^tc=.*$/, 'MMA'), text: t })
+      const t = (c.t ?? '')
+        .replace(/^\[Threaded comment\][\s\S]*?Comment:\s*/i, '')
+        // Old-style comments arrive with "Â" in front of ¼ ½ ¾.
+        .replace(/Â(?=[ -¿])/g, '')
+        .trim()
+      const author = (c.a ?? '').replace(/^tc=.*$/, '').replace(/[^A-Za-z .'-]/g, '').trim() || 'MMA'
+      if (t) list.push({ author, text: t })
     }
     out.set(r, list)
   }
@@ -144,7 +182,7 @@ export async function parseWorkbook(wb: WorkBook): Promise<ImportPreview> {
   const XLSX = await import('xlsx')
   const issues: string[] = []
   const ws = findSheet(wb, /overview/i) ?? wb.Sheets[wb.SheetNames[0]]
-  const rows = XLSX.utils.sheet_to_json<Cell[]>(ws, { header: 1, raw: true, defval: null })
+  const rows = rowsFromA1(XLSX, ws)
   const comments = commentsByRow(ws, XLSX.utils.decode_cell)
 
   // Row 1 = week numbers, row 2 = dates (F-O).
@@ -187,6 +225,42 @@ export async function parseWorkbook(wb: WorkBook): Promise<ImportPreview> {
       students.push(current)
       lastItem = null
       for (const n of comments.get(r) ?? []) current.notes.push(n)
+
+      // The real sheets put the main (New Hifdh) line on the name row itself:
+      // its label in C, the current juz in D, and the amount done each week.
+      // Excel counts this row towards Total memorised whatever its label says.
+      const cLabel = text(row[2]) !== label ? text(row[2]) : ''
+      const dJuz = text(row[3])
+      if (/^juz\s*\d/i.test(dJuz)) current.current_juz = dJuz.replace(/\s+/g, ' ')
+      if (cLabel || hasWeekValues(row)) {
+        let nhLabel = cleanLabel(cLabel) || 'New Hifdh'
+        if (/^revision/i.test(nhLabel)) {
+          issues.push(`${label} (${current.code}): the main line on the name row is labelled “${nhLabel}” but holds the amount done each week; imported as “New Hifdh”.`)
+          nhLabel = 'New Hifdh'
+        }
+        const line: ImportLine = { label: nhLabel, type: 'new_hifdh', has_done: true, done_label: 'New Hifdh done', targets: {}, results: {} }
+        for (let c = COL_WEEK_FIRST; c <= COL_WEEK_LAST; c++) {
+          const v = row[c]
+          if (!text(v)) continue
+          const week = String(c - COL_WEEK_FIRST + 1)
+          const raw = typeof v === 'number' ? String(v) : text(v)
+          if (/\btest\b/i.test(raw)) {
+            const t = splitTestCell(raw)
+            line.targets[week] = t.plan
+            if (t.result?.value) line.results[week] = t.result
+            continue
+          }
+          const res = readResult(v)
+          if (res.value) line.results[week] = res
+          else {
+            // e.g. "2 1st 1/2" for a student tracked in juz portions: keep it as that week's plan.
+            line.targets[week] = raw
+            issues.push(`Row ${r + 1}, week ${week} (${label}): “${raw}” is not a result, kept as that week's plan on New Hifdh.`)
+          }
+        }
+        current.lines.push(line)
+        lastItem = line
+      }
       continue
     }
 
@@ -214,10 +288,10 @@ export async function parseWorkbook(wb: WorkBook): Promise<ImportPreview> {
         continue
       }
       lastItem.has_done = true
-      lastItem.done_label = label
+      lastItem.done_label = cleanLabel(label)
       weekCells((week, v) => {
         const raw = typeof v === 'number' ? String(v) : text(v)
-        const { value, initials } = splitValueAndInitials(raw)
+        const { value, initials } = readResult(v)
         if (!value) {
           issues.push(`Row ${r + 1}, week ${week} (${current!.display_name}): could not read “${raw}”.`)
           return
@@ -227,12 +301,42 @@ export async function parseWorkbook(wb: WorkBook): Promise<ImportPreview> {
       continue
     }
 
-    const line: ImportLine = { label, type: inferLineType(label), has_done: false, done_label: null, targets: {}, results: {} }
+    const line: ImportLine = { label: cleanLabel(label), type: inferLineType(label), has_done: false, done_label: null, targets: {}, results: {} }
     weekCells((week, v) => {
-      line.targets[String(week)] = typeof v === 'number' ? String(v) : text(v)
+      const raw = typeof v === 'number' ? String(v) : text(v)
+      if (/\btest\b/i.test(raw)) {
+        // "Juz 5 Test - Pass": the plan and its result in one cell.
+        const t = splitTestCell(raw)
+        line.targets[String(week)] = t.plan
+        if (t.result?.value) line.results[String(week)] = t.result
+        return
+      }
+      line.targets[String(week)] = raw
     })
     current.lines.push(line)
     lastItem = line
+  }
+
+  // Blank template students ("New student 1") are left out.
+  for (let i = students.length - 1; i >= 0; i--) {
+    const s = students[i]
+    const empty = s.lines.every((l) => Object.keys(l.results).length === 0 && Object.values(l.targets).every((t) => !t))
+    if (/^new student\b/i.test(s.display_name) && empty) {
+      issues.push(`${s.display_name} (${s.code}): blank template row, left out.`)
+      students.splice(i, 1)
+    }
+  }
+
+  for (const s of students) {
+    for (const l of s.lines) {
+      if (!l.has_done && Object.keys(l.results).length > 0) {
+        l.has_done = true
+        l.done_label = `${l.label} done`
+      }
+    }
+    // Current juz (T5) goes in week 1 of the Juz line so every week shows it.
+    const juzLine = s.lines.find((l) => l.type === 'juz')
+    if (s.current_juz && juzLine && Object.keys(juzLine.targets).length === 0) juzLine.targets['1'] = s.current_juz
   }
 
   // A week marked Absent (with no other result) is an absent week.
@@ -250,7 +354,7 @@ export async function parseWorkbook(wb: WorkBook): Promise<ImportPreview> {
     codes.add(s.code)
   }
 
-  const pairs = parsePartners(wb, XLSX.utils.sheet_to_json, students, issues)
+  const pairs = parsePartners(wb, (w) => rowsFromA1(XLSX, w), students, issues)
 
   students.sort((a, b) => compareNames(a.display_name, b.display_name))
   const lines = students.flatMap((s) => s.lines)
@@ -273,13 +377,13 @@ export async function parseWorkbook(wb: WorkBook): Promise<ImportPreview> {
 /** Revision Partners tab: Pair, Student, Revising this round, Partner, Revising this round. */
 function parsePartners(
   wb: WorkBook,
-  toJson: (ws: WorkSheet, opts: { header: 1; raw: true; defval: null }) => Cell[][],
+  toJson: (ws: WorkSheet) => Cell[][],
   students: ImportStudent[],
   issues: string[],
 ): ImportPreview['pairs'] {
   const ws = findSheet(wb, /partner/i)
   if (!ws) return []
-  const rows = toJson(ws, { header: 1, raw: true, defval: null })
+  const rows = toJson(ws)
   const headerIdx = rows.findIndex((r) => r.some((c) => /^pair$/i.test(text(c))))
   if (headerIdx < 0) {
     issues.push('Revision Partners tab found, but no “Pair” header row.')
@@ -291,7 +395,8 @@ function parsePartners(
   const partnerCol = header.findIndex((h) => h === 'partner')
   const revCols = header.map((h, i) => (h.startsWith('revising') ? i : -1)).filter((i) => i >= 0)
 
-  const byName = new Map(students.map((s) => [s.display_name.trim().toLowerCase(), s.code]))
+  const key = (n: string) => n.trim().toLowerCase().replace(/\s+/g, ' ')
+  const byName = new Map(students.map((s) => [key(s.display_name), s.code]))
   const pairs = new Map<number, Map<string, string | null>>()
 
   for (let r = headerIdx + 1; r < rows.length; r++) {
@@ -302,12 +407,12 @@ function parsePartners(
     const add = (nameCell: Cell | undefined, revCell: Cell | undefined) => {
       const name = text(nameCell)
       if (!name) return
-      const code = byName.get(name.toLowerCase())
+      const code = byName.get(key(name))
       if (!code) {
         issues.push(`Revision Partners row ${r + 1}: “${name}” doesn't match a student on the Overview.`)
         return
       }
-      if (!members.has(code)) members.set(code, text(revCell) || null)
+      if (!members.has(code)) members.set(code, text(revCell) ? cleanLabel(text(revCell)) : null)
     }
     add(row[studentCol], row[revCols[0]])
     if (partnerCol >= 0) add(row[partnerCol], row[revCols[1]])

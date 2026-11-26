@@ -1,31 +1,46 @@
+/*
+ * Hifdh Portal theme.
+ *
+ * Layout and component design follow the portal design system (dark side
+ * menu, light working surface, panels). The colours are the organisation's
+ * own (deep navy with a teal highlight), not the Darul Ilm / Darul Ifta
+ * green and gold (feedback 24/11/2026, item 7). To re-brand, change the
+ * first block only. Text/background pairings meet WCAG AA.
+ */
 :root {
-  /* Brand: Darul Ifta Portal style (dark green, gold, light background).
-     Text/background pairings meet WCAG AA. Re-check contrast if you change one. */
-  --brand-primary: #0f3325;
-  --brand-primary-dark: #0a2419;
-  --brand-primary-light: #e4ece7;
-  --brand-secondary: #a9822f;
-  --brand-secondary-light: #f5efe0;
-  --accent: #a9822f;
-  --accent-light: #f7f0df;
-  --accent-deep: #6e5418;
-  --brand-ink: #14261e;
-  --brand-surface: #f4f5f1;
-  --brand-surface-alt: #eaece5;
-  --brand-white: #ffffff;
-  --header-gradient: linear-gradient(135deg, #0f3325 0%, #174a37 100%);
-  --brand-shadow-rgb: 15, 51, 37;
+  --brand: #14304a;
+  --brand-2: #1d4163;
+  --on-brand: #ffffff;
+  --on-brand-muted: #c9d6e3;
+  /* The highlight line under the brand, the active menu bar and focus rings. */
+  --hl: #4fc1b0;
+  --hl-strong: #23887b;
+  --hl-soft: #e1f3f0;
+  --hl-line: #9ed8cf;
 
-  /* Status: red = absent / not done, green = done */
-  --status-absent: #b3261e;
-  --status-absent-bg: #fbe3e1;
-  --status-good: #3f9a63;
-  --status-good-bg: #def2e4;
-  --status-good-text: #1d5a35;
-  --status-future-bg: #eef0ea;
-  --status-cancelled-bg: #e3e6de;
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --surface-2: #edf1f5;
+  --ink: #162232;
+  --muted: #586577;
+  --line: #dae0e8;
 
-  /* Hifdh cell colours (section 7.6 of the brief) */
+  --accent: #1f6a8a;
+  --accent-soft: #e1eef4;
+  --good: #2c7a4b;
+  --good-soft: #e2f1e7;
+  --warn: #9a5a12;
+  --warn-soft: #fbeedb;
+  --crit: #a3392a;
+  --crit-soft: #f8e3df;
+  --info: #2f5d86;
+  --info-soft: #e3ecf5;
+
+  --font: Arial, 'Helvetica Neue', Helvetica, sans-serif;
+  --arabic: 'Amiri', 'Traditional Arabic', 'Times New Roman', serif;
+  --r: 10px;
+
+  /* Hifdh cell colours (section 7.6 of the brief, matching the Excel sheets) */
   --cell-green: #c6efce;
   --cell-green-text: #006100;
   --cell-amber: #ffeb9c;
@@ -38,22 +53,28 @@
   --cell-test-fail-text: #9c0006;
   --cell-gold: #fff2c4;
   --teacher-green: #1d7a3e;
+  --brothers: #1a7f8e;
+  --sisters: #7b3f9e;
 
-  /* Text */
-  --text-primary: var(--brand-ink);
-  --text-muted: #55625b;
+  /* Older names still used by a few components (page feedback, charts). */
+  --brand-primary: var(--brand);
+  --brand-primary-light: var(--accent-soft);
+  --brand-secondary: var(--hl);
+  --brand-ink: var(--ink);
+  --brand-white: #ffffff;
+  --brand-surface: var(--bg);
+  --brand-surface-alt: var(--surface-2);
+  --accent-light: var(--hl-soft);
+  --accent-deep: var(--hl-strong);
+  --text-primary: var(--ink);
+  --text-muted: var(--muted);
   --text-on-brand: #ffffff;
-
-  /* Borders / shadows */
-  --border-subtle: #d9ddd3;
-  --border-strong: #6b776f;
-  --shadow-card: 0 2px 12px rgba(var(--brand-shadow-rgb), 0.1);
-  --shadow-pop: 0 10px 30px rgba(var(--brand-shadow-rgb), 0.22);
-
-  /* Radii / spacing */
+  --border-subtle: var(--line);
+  --border-strong: #8a96a6;
+  --shadow-pop: 0 20px 50px rgba(10, 20, 35, 0.25);
   --radius-sm: 6px;
-  --radius-md: 12px;
-  --radius-lg: 20px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -61,18 +82,10 @@
   --space-5: 24px;
   --space-6: 32px;
   --space-7: 48px;
-
-  /* Fonts */
-  --font-ui: Arial, 'Helvetica Neue', Helvetica, sans-serif;
-  --font-display: Arial, 'Helvetica Neue', Helvetica, sans-serif;
-  --font-arabic: 'Amiri', serif;
-
-  /* Focus ring — white inner ring so it also shows on the dark header */
-  --focus-ring: 0 0 0 2px #ffffff, 0 0 0 5px #a9822f;
 }
 
 @media (prefers-contrast: more) {
   :root {
-    --border-subtle: #6b776f;
+    --line: #8a96a6;
   }
 }

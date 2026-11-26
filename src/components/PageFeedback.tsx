@@ -45,7 +45,7 @@ export default function PageFeedback() {
   const load = useCallback(async () => {
     if (!token) return
     try {
-      setItems(await rpc<FeedbackItem[]>('list_page_feedback', { p_token: token, p_page: page }))
+      setItems((await rpc<FeedbackItem[] | null>('list_page_feedback', { p_token: token, p_page: page })) ?? [])
       setError(null)
     } catch (e) {
       setError((e as Error).message)

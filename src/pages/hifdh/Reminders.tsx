@@ -7,6 +7,7 @@ import { copyText, studentLink } from '../../hifdh/components'
 import type { StudentView } from '../../hifdh/model'
 import { currentWeekNumber, isRevisionLine, type Week } from '../../hifdh/rules'
 import { useTerm } from '../../hifdh/TermContext'
+import { PageHead } from '../../ui'
 
 /** The targets a student should prepare for a week, as short lines of text. */
 export function weekTargets(sv: StudentView, week: number): string[] {
@@ -66,27 +67,33 @@ export default function Reminders() {
 
   return (
     <div>
-      <div className="flex-between flex-wrap gap-2">
-        <h2 className="mt-0">Reminders</h2>
-        <select aria-label="Week" value={week ?? ''} onChange={(e) => setWeek(Number(e.target.value))}>
-          {weeks.map((w) => (
-            <option key={w.week_number} value={w.week_number}>
-              Week {w.week_number} · {formatUKDate(w.class_date)}
-            </option>
-          ))}
-        </select>
-      </div>
-      <p className="muted">
-        Each student's targets for the week, ready to send on WhatsApp or copy.{' '}
-        {isAdmin ? 'Messages include their personal link.' : 'Students open their record with their own link and PIN.'}
-      </p>
+      <PageHead
+        eyebrow={['Teaching', group?.name, term.name].filter(Boolean).join(' · ')}
+        title="Reminders"
+        sub={
+          <>
+            Each student's targets for the week, ready to send on WhatsApp or copy.{' '}
+            {isAdmin ? 'Messages include their personal link.' : 'Students open their record with their own link and PIN.'}
+          </>
+        }
+        actions={
+          <select aria-label="Week" value={week ?? ''} onChange={(e) => setWeek(Number(e.target.value))}>
+            {weeks.map((w) => (
+              <option key={w.week_number} value={w.week_number}>
+                Week {w.week_number} · {formatUKDate(w.class_date)}
+              </option>
+            ))}
+          </select>
+        }
+      />
       {copied && <SuccessBanner text={copied} />}
+      <div className="grid g2">
       {active.map((sv) => {
         const text = message(sv, wk, links.get(sv.student.id) ?? null)
         return (
           <div className="card" key={sv.student.id}>
             <div className="flex-between flex-wrap gap-2">
-              <strong>{sv.student.display_name}</strong>
+              <h3>{sv.student.display_name}</h3>
               <div className="flex gap-2">
                 <a className="btn btn-secondary btn-sm" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
                   WhatsApp
@@ -102,10 +109,11 @@ export default function Reminders() {
                 </button>
               </div>
             </div>
-            <pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit', margin: '8px 0 0' }}>{text}</pre>
+            <pre className="rem-text">{text}</pre>
           </div>
         )
       })}
+      </div>
     </div>
   )
 }

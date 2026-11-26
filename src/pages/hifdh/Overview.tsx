@@ -6,6 +6,7 @@ import { AttendanceText, ColourLegend, colourClass, doneText, StatusText } from 
 import { doneRowLabel, type StudentView } from '../../hifdh/model'
 import { currentWeekNumber, isRevisionLine, type CellColour, type Week } from '../../hifdh/rules'
 import { useTerm } from '../../hifdh/TermContext'
+import { Icon, PageHead, Stat } from '../../ui'
 
 /** One colour per student per week, for the collapsed row. */
 function weekSummaryColour(sv: StudentView, week: number): CellColour {
@@ -40,6 +41,9 @@ export default function Overview() {
 
   const weeks = view.payload.weeks
   const current = currentWeekNumber(weeks, today)
+  const active = view.students.filter((s) => s.student.status !== 'left')
+  const atts = active.map((s) => s.totals.attendancePct).filter((x): x is number => x !== null)
+  const avgAtt = atts.length ? Math.round(atts.reduce((a, b) => a + b, 0) / atts.length) : null
   const toggle = (id: string) =>
     setOpen((prev) => {
       const next = new Set(prev)
@@ -50,18 +54,26 @@ export default function Overview() {
 
   return (
     <div className="ov-print">
-      <div className="flex-between flex-wrap gap-2 no-print" style={{ marginBottom: 8 }}>
-        <h2 className="mt-0" style={{ marginBottom: 0 }}>
-          Overview · {group?.name} · {term.name}
-        </h2>
-        <div className="flex gap-2">
-          <button className="btn btn-ghost btn-sm" onClick={() => setOpen(open.size ? new Set() : new Set(view.students.map((s) => s.student.id)))}>
-            {open.size ? 'Collapse all' : 'Expand all'}
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={() => window.print()}>
-            Print (one page)
-          </button>
-        </div>
+      <PageHead
+        eyebrow={['Teaching', group?.name, term.name].filter(Boolean).join(' · ')}
+        title="Overview"
+        sub={`Week ${current} of ${weeks.length}. Tap a name to see their lines; teachers are shown in green.`}
+        actions={
+          <>
+            <button className="btn btn-sm" onClick={() => setOpen(open.size ? new Set() : new Set(view.students.map((s) => s.student.id)))}>
+              {open.size ? 'Collapse all' : 'Expand all'}
+            </button>
+            <button className="btn btn-primary btn-sm" onClick={() => window.print()}>
+              <Icon name="print" /> Print (one page)
+            </button>
+          </>
+        }
+      />
+      <div className="stats no-print">
+        <Stat value={active.length} label="Students" />
+        <Stat value={active.filter((s) => s.totals.status === 'On track').length} label="On track" tone="good" />
+        <Stat value={active.filter((s) => s.totals.status === 'Behind').length} label="Behind" tone="crit" />
+        <Stat value={avgAtt === null ? '—' : `${avgAtt}%`} label="Average attendance" tone={avgAtt !== null && avgAtt < 90 ? 'crit' : undefined} />
       </div>
       <h2 className="print-only" style={{ margin: '0 0 4px', fontSize: '12pt' }}>
         {group?.name} Overview · {term.name}
@@ -103,7 +115,7 @@ export default function Overview() {
                     <td
                       key={w.week_number}
                       className={w.cancelled ? 'cancelled' : colourClass(weekSummaryColour(sv, w.week_number))}
-                      style={w.week_number === current ? { outline: '2px solid var(--brand-secondary)', outlineOffset: -2 } : undefined}
+                      data-current={w.week_number === current}
                     >
                       {w.cancelled ? '—' : weekSummaryText(sv, w.week_number)}
                     </td>
@@ -127,7 +139,6 @@ export default function Overview() {
       </div>
       <div className="no-print">
         <ColourLegend />
-        <p className="field-hint">Tap a name to see their lines. Teachers are shown in green.</p>
       </div>
     </div>
   )

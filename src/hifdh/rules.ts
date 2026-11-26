@@ -237,6 +237,11 @@ export interface LineInput {
   absentWeeks: Set<number>
   /** Weeks inside the student's absence exception period (absent shows green). */
   exceptionWeeks?: Set<number>
+  /**
+   * 9.2: the planned amount for each week when the line's own target is not a
+   * number (New Hifdh is coloured against the Planned pages line).
+   */
+  plannedAmount?: Map<number, number | null>
   today: string
 }
 
@@ -394,6 +399,14 @@ export function computeLine(input: LineInput): WeekCell[] {
       colour: isTest ? testColour(effectiveKind) : doneColour(effectiveKind, inException),
       targetColour: isTest ? testColour(effectiveKind) : carried ? 'amber' : isRev && !override ? 'gold' : 'none',
     })
+  }
+
+  // 9.2: a number that reaches the full planned amount counts as done in full (green).
+  for (const c of cells) {
+    if (c.kind !== 'part' || c.isTest) continue
+    const full = parsePages(c.target) ?? input.plannedAmount?.get(c.week) ?? null
+    const done = Number(c.result?.value)
+    if (full !== null && full > 0 && done >= full) c.colour = 'green'
   }
 
   return cells

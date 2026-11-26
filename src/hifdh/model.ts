@@ -10,6 +10,7 @@ import {
   exceptionWeekSet,
   isAbsentWeek,
   juzByWeek,
+  parsePages,
   type Line,
   type Result,
   type StudentTotals,
@@ -71,6 +72,14 @@ export function buildTermView(payload: TermPayload, today: string): TermView {
     }
     const exceptionWeeks = exceptionWeekSet(payload.weeks, student.exception_from, student.exception_until)
     const cells = new Map<string, WeekCell[]>()
+    // 9.2: New Hifdh is coloured against the Planned pages line.
+    const plannedLine = lines.find((l) => l.type === 'planned_pages')
+    const plannedAmount = new Map<number, number | null>()
+    if (plannedLine) {
+      for (const [week, t] of targetsByLine.get(plannedLine.id) ?? new Map<number, TargetText>()) {
+        plannedAmount.set(week, parsePages(t.override ?? t.plan))
+      }
+    }
     for (const line of lines) {
       cells.set(
         line.id,
@@ -81,6 +90,7 @@ export function buildTermView(payload: TermPayload, today: string): TermView {
           results: resultsByLine.get(line.id) ?? new Map(),
           absentWeeks,
           exceptionWeeks,
+          plannedAmount: line.type === 'new_hifdh' ? plannedAmount : undefined,
           today,
         }),
       )

@@ -1,10 +1,10 @@
-import { useState } from 'react'
-import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import SiteHeader from '../../components/SiteHeader'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, matchPath, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ErrorBanner, LoadingState } from '../../components/LoadingAndEmpty'
 import { useAuth } from '../../context/AuthContext'
 import { RevisionPortionList, SyncBadge } from '../../hifdh/components'
 import { TermProvider, useTerm } from '../../hifdh/TermContext'
+import { BrandTile, Dialog, Icon, initialsOf, PageHead, type IconName } from '../../ui'
 
 export default function StaffLayout() {
   const { session } = useAuth()
@@ -17,45 +17,167 @@ export default function StaffLayout() {
   )
 }
 
-const TEACHER_TABS = [
-  { to: '/staff', label: 'Record', icon: '✍️', end: true },
-  { to: '/staff/overview', label: 'Overview', icon: '📋' },
-  { to: '/staff/week', label: 'This week', icon: '📌' },
-  { to: '/staff/reminders', label: 'Reminders', icon: '💬' },
+interface NavItem {
+  to: string
+  label: string
+  icon: IconName
+  /** Short label for the phone bottom bar. */
+  short?: string
+  end?: boolean
+  /** One line under the page title. */
+  sub?: string
+  /** The page draws its own head (it needs a week picker or similar). */
+  ownHead?: boolean
+}
+
+interface NavSection {
+  title: string
+  adminOnly: boolean
+  items: NavItem[]
+}
+
+/** T9: tabs grouped Teaching, Students, Set-up, Data. Teachers see Teaching only. */
+const NAV: NavSection[] = [
+  {
+    title: 'Teaching',
+    adminOnly: false,
+    items: [
+      { to: '/staff', label: 'Record', icon: 'pen', end: true, ownHead: true },
+      { to: '/staff/week', label: 'This week', icon: 'flag', ownHead: true },
+      { to: '/staff/overview', label: 'Overview', icon: 'grid', ownHead: true },
+      { to: '/staff/reminders', label: 'Reminders', icon: 'chat', ownHead: true },
+    ],
+  },
+  {
+    title: 'Students',
+    adminOnly: true,
+    items: [
+      { to: '/staff/admin/students', label: 'Students', icon: 'users', sub: 'Add, rename, mark leavers and send personal links.' },
+      { to: '/staff/admin/partners', label: 'Partners', icon: 'link', sub: 'Revision pairs (or a three) for this term.' },
+      { to: '/staff/admin/registration', label: 'Registration', icon: 'check', sub: 'Who is registered this term and who has paid.' },
+      { to: '/staff/admin/enquiries', label: 'Enquiries', icon: 'inbox', sub: 'Interest forms sent from the home page.' },
+    ],
+  },
+  {
+    title: 'Set-up',
+    adminOnly: true,
+    items: [
+      { to: '/staff/admin/terms', label: 'Terms', icon: 'cal', sub: '10-week terms and their class dates.' },
+      { to: '/staff/admin/teachers', label: 'Teachers', icon: 'grad', sub: 'Teachers, their initials and their group.' },
+      { to: '/staff/admin/codes', label: 'Codes', icon: 'key', sub: 'The login codes for each group and for admin.' },
+      { to: '/staff/admin/tips', label: 'Tips', icon: 'star', sub: 'Tips and announcements shown on the public pages.' },
+      { to: '/staff/admin/docs', label: 'Docs', icon: 'book', sub: 'Documents on the Useful Docs page.' },
+    ],
+  },
+  {
+    title: 'Data',
+    adminOnly: true,
+    items: [
+      { to: '/staff/admin/import', label: 'Import', icon: 'upload', sub: 'Bring in the Brothers and Sisters record sheets.' },
+      { to: '/staff/admin/export', label: 'Export', icon: 'download', sub: 'The Overview or any student record, to PDF or Excel.' },
+      { to: '/staff/admin/audit', label: 'Audit', icon: 'history', sub: 'Who changed what, and when. Undo a change.' },
+    ],
+  },
 ]
 
-const ADMIN_TABS = [
-  { to: '/staff/admin/students', label: 'Students' },
-  { to: '/staff/admin/registration', label: 'Registration' },
-  { to: '/staff/admin/partners', label: 'Partners' },
-  { to: '/staff/admin/terms', label: 'Terms' },
-  { to: '/staff/admin/teachers', label: 'Teachers' },
-  { to: '/staff/admin/import', label: 'Import' },
-  { to: '/staff/admin/export', label: 'Export' },
-  { to: '/staff/admin/audit', label: 'Audit' },
-  { to: '/staff/admin/codes', label: 'Codes' },
-  { to: '/staff/admin/tips', label: 'Tips' },
-  { to: '/staff/admin/docs', label: 'Docs' },
-  { to: '/staff/admin/enquiries', label: 'Enquiries' },
-]
+const ALL_ITEMS = NAV.flatMap((s) => s.items.map((i) => ({ ...i, section: s.title })))
+
+const NAVMIN_KEY = 'hifdh_navmin'
+
+function readNavMin(): boolean {
+  try {
+    return localStorage.getItem(NAVMIN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 
 function Shell() {
   const { session, isAdmin, logout } = useAuth()
   const { groups, group, terms, term, selectGroup, selectTerm, loading, error, initials } = useTerm()
   const navigate = useNavigate()
+  const location = useLocation()
   const [moreOpen, setMoreOpen] = useState(false)
+  const [navMin, setNavMin] = useState(readNavMin)
+
+  useEffect(() => {
+    document.body.classList.toggle('navmin', navMin)
+    try {
+      localStorage.setItem(NAVMIN_KEY, navMin ? '1' : '0')
+    } catch {
+      // ignore
+    }
+    return () => document.body.classList.remove('navmin')
+  }, [navMin])
+
+  const closeMore = useCallback(() => setMoreOpen(false), [])
+
+  // A new page starts at the top.
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [location.pathname])
 
   async function handleLogout() {
     await logout()
     navigate('/staff/login')
   }
 
+  const sections = NAV.filter((s) => isAdmin || !s.adminOnly)
+  const current = ALL_ITEMS.find((i) => matchPath({ path: i.to, end: true }, location.pathname))
+  const wide = /^\/staff(\/overview)?$/.test(location.pathname) || location.pathname.startsWith('/staff/student/')
+
+  // Phone bottom bar: the Teaching tabs, plus "More" for admins.
+  const bottom: NavItem[] = isAdmin
+    ? [sections[0].items[0], sections[0].items[1], sections[0].items[2], sections[1].items[0]]
+    : sections[0].items
+  const inBottom = bottom.some((b) => matchPath({ path: b.to, end: true }, location.pathname))
+
+  const roleText = isAdmin ? 'Admin' : `${group?.name ?? ''} teacher`.trim()
+
   return (
-    <div className="hf-shell">
-      <SiteHeader />
-      <main className="page page--wide">
-        <div className="hf-topbar no-print">
-          {isAdmin && groups.length > 1 && (
+    <div className="shell">
+      <aside className="side no-print" aria-label="Main menu">
+        <Link to="/staff" className="brand">
+          <BrandTile />
+          <div>
+            <b>Hifdh Portal</b>
+            <span className="arabic">بوابة الحفظ</span>
+          </div>
+        </Link>
+        <div className="hlline" />
+        <nav className="nav">
+          {sections.map((s) => (
+            <div key={s.title} style={{ display: 'contents' }}>
+              <div className="nav-h">{s.title}</div>
+              {s.items.map((i) => (
+                <NavLink key={i.to} to={i.to} end={i.end} title={i.label}>
+                  <Icon name={i.icon} />
+                  <span className="nl">{i.label}</span>
+                </NavLink>
+              ))}
+            </div>
+          ))}
+        </nav>
+        <div className="side-foot">
+          On a phone, use “Add to Home Screen” in the browser menu to open the portal like an app.
+        </div>
+      </aside>
+
+      <div className="main">
+        <header className="topbar no-print">
+          <button
+            type="button"
+            className="btn sm menubtn"
+            onClick={() => setNavMin((v) => !v)}
+            aria-pressed={navMin}
+            title="Fold or open the menu"
+          >
+            <Icon name="menu" /> Menu
+          </button>
+          <Link to="/staff" className="mobile-brand" aria-label="Hifdh Portal">
+            <BrandTile size={30} />
+          </Link>
+          {isAdmin && groups.length > 1 ? (
             <select aria-label="Group" value={group?.id ?? ''} onChange={(e) => selectGroup(Number(e.target.value))}>
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -63,8 +185,9 @@ function Shell() {
                 </option>
               ))}
             </select>
+          ) : (
+            group && <span className="pill pill-accent">{group.name}</span>
           )}
-          {!isAdmin && group && <strong>{group.name}</strong>}
           {terms.length > 0 && (
             <select aria-label="Term" value={term?.id ?? ''} onChange={(e) => selectTerm(Number(e.target.value))}>
               {terms.map((t) => (
@@ -76,61 +199,68 @@ function Shell() {
             </select>
           )}
           <SyncBadge />
-          <div className="hf-topbar__who">
-            <span>
-              {session?.display_name}
-              {initials && <span className="muted"> · {initials}</span>}
+          <div className="who">
+            <div className="name">
+              <b>{session?.display_name}</b>
+              <small>
+                {roleText}
+                {initials ? ` · ${initials}` : ''}
+              </small>
+            </div>
+            <span className="avatar" aria-hidden="true">
+              {initials || initialsOf(session?.display_name ?? '')}
             </span>
-            <button className="btn btn-ghost btn-sm" onClick={handleLogout}>
-              Log out
+            <button type="button" className="btn sm" onClick={handleLogout} title="Log out">
+              <Icon name="out" />
+              <span className="lo-text">Log out</span>
             </button>
           </div>
-        </div>
+        </header>
 
-        <nav className="hf-tabs no-print" aria-label="Staff pages">
-          {TEACHER_TABS.map((t) => (
-            <NavLink key={t.to} to={t.to} end={t.end}>
-              {t.label}
-            </NavLink>
-          ))}
-          {isAdmin && ADMIN_TABS.map((t) => (
-            <NavLink key={t.to} to={t.to}>
-              {t.label}
-            </NavLink>
-          ))}
-        </nav>
+        <main className={`content ${wide ? 'content--wide' : ''}`}>
+          {current && !current.ownHead && (
+            <PageHead
+              eyebrow={[current.section, group?.name, term?.name].filter(Boolean).join(' · ')}
+              title={current.label}
+              sub={current.sub}
+            />
+          )}
+          {error && <ErrorBanner text={error} />}
+          {loading ? <LoadingState /> : <Outlet />}
+        </main>
+      </div>
 
-        {error && <ErrorBanner text={error} />}
-        {loading ? <LoadingState /> : <Outlet />}
-      </main>
-
-      <nav className="hf-bottomnav no-print" aria-label="Staff pages">
-        {TEACHER_TABS.slice(0, 3).map((t) => (
-          <NavLink key={t.to} to={t.to} end={t.end}>
-            <span className="hf-bottomnav__icon" aria-hidden="true">
-              {t.icon}
-            </span>
-            {t.label}
+      <nav className="bottombar no-print" aria-label="Main menu">
+        {bottom.map((i) => (
+          <NavLink key={i.to} to={i.to} end={i.end}>
+            <Icon name={i.icon} />
+            {i.short ?? i.label}
           </NavLink>
         ))}
-        <button type="button" onClick={() => setMoreOpen(true)}>
-          <span className="hf-bottomnav__icon" aria-hidden="true">
-            ☰
-          </span>
-          More
-        </button>
+        {isAdmin && (
+          <button type="button" onClick={() => setMoreOpen(true)} aria-current={!inBottom ? 'page' : undefined}>
+            <Icon name="layers" />
+            More
+          </button>
+        )}
       </nav>
 
       {moreOpen && (
-        <div className="hf-more" onClick={() => setMoreOpen(false)}>
-          <div className="hf-more__panel" onClick={(e) => e.stopPropagation()}>
-            {[TEACHER_TABS[3], ...(isAdmin ? ADMIN_TABS : [])].map((t) => (
-              <Link key={t.to} to={t.to} onClick={() => setMoreOpen(false)}>
-                {t.label}
-              </Link>
+        <Dialog title="Menu" onClose={closeMore}>
+          <div className="morelist">
+            {sections.map((s) => (
+              <div key={s.title}>
+                <div className="nav-h">{s.title}</div>
+                {s.items.map((i) => (
+                  <NavLink key={i.to} to={i.to} end={i.end} onClick={closeMore}>
+                    <Icon name={i.icon} />
+                    <span>{i.label}</span>
+                  </NavLink>
+                ))}
+              </div>
             ))}
           </div>
-        </div>
+        </Dialog>
       )}
       <RevisionPortionList />
     </div>

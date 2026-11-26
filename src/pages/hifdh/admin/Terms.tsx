@@ -5,6 +5,7 @@ import { useAuth } from '../../../context/AuthContext'
 import { formatUKDate } from '../../../lib/dates'
 import { createTerm, deleteTerm, updateTerm, updateWeek } from '../../../hifdh/api'
 import { useTerm } from '../../../hifdh/TermContext'
+import ClassDays from './ClassDays'
 
 /** A2: create and run 10-week terms for each group. */
 export default function Terms() {
@@ -162,6 +163,8 @@ export default function Terms() {
           </div>
         </div>
       )}
+
+      <ClassDays group={group} />
 
       <div className="card">
         <h2 className="mt-0">All {group.name} terms</h2>

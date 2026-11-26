@@ -1,28 +1,38 @@
-import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
 import { EmptyState, ErrorBanner, SuccessBanner } from '../../components/LoadingAndEmpty'
 import { useAuth } from '../../context/AuthContext'
 import {
   addNote,
   deleteLine,
   deleteNote,
+  getMemorised,
   getStudentHistory,
   reorderLines,
+  setMemorised,
   setEnrolment,
   setNoteVisibility,
   upsertLine,
 } from '../../hifdh/api'
-import { AttendanceText, ColourLegend, StatusText, StudentSheet, TargetInput } from '../../hifdh/components'
+import { ColourLegend, StudentSheet, TargetInput } from '../../hifdh/components'
+import { CellDialog, CurrentJuz, EntrySheet, ScheduleTest } from '../../hifdh/StaffCells'
+import { Icon, PageHead, Panel, Stat } from '../../ui'
 import { buildTermView, type StudentView } from '../../hifdh/model'
-import { currentWeekNumber, isRevisionLine, LINE_TYPE_LABELS, type LineType } from '../../hifdh/rules'
+import { currentWeekNumber, isRevisionLine, isTestText, LINE_TYPE_LABELS, type LineType } from '../../hifdh/rules'
 import { useTerm } from '../../hifdh/TermContext'
+import { passedJuz, QuranMap, QuranMapEditor } from '../../hifdh/StudentExtras'
 import type { TermPayload } from '../../hifdh/types'
 
 export default function StudentPage() {
   const { studentId } = useParams<{ studentId: string }>()
   const { session, isAdmin } = useAuth()
-  const { view, today, saveTargets, reloadTerm, term } = useTerm()
+  const { view, today, saveTargets, reloadTerm, term, group } = useTerm()
+  const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [allRows, setAllRows] = useState(false)
+  const [cell, setCell] = useState<{ lineId: string; week: number } | null>(null)
+  const closeCell = useCallback(() => setCell(null), [])
   const sv = studentId ? view?.byId.get(studentId) : undefined
 
   if (!view || !term) return <EmptyState text="No term selected." />
@@ -33,6 +43,7 @@ export default function StudentPage() {
 
   async function run(fn: () => Promise<void>) {
     setError(null)
+    setMsg(null)
     try {
       await fn()
     } catch (e) {
@@ -42,50 +53,111 @@ export default function StudentPage() {
 
   return (
     <div>
-      <p className="no-print">
-        <Link to="/staff/overview">← Overview</Link>
-      </p>
-      <div className="flex-between flex-wrap gap-2">
-        <div>
-          <h2 className="mt-0" style={{ marginBottom: 4 }}>
+      <PageHead
+        eyebrow={[sv.student.code, group?.name, term.name].filter(Boolean).join(' · ')}
+        title={
+          <>
             <span className={sv.student.is_teacher ? 'teacher-name' : ''}>{sv.student.display_name}</span>{' '}
-            {sv.student.status === 'left' && <span className="chip chip--left">left</span>}
-          </h2>
-          <p className="muted mt-0">
-            {sv.student.code}
-            {sv.partners.length > 0 && ` · Revision partner${sv.partners.length > 1 ? 's' : ''}: ${sv.partners.join(' & ')}`}
-          </p>
-        </div>
-        <button className="btn btn-ghost btn-sm no-print" onClick={() => window.print()}>
-          Print / save as PDF
-        </button>
-      </div>
+            {sv.student.is_teacher && <span className="chip chip--teacher">Teacher</span>}{' '}
+            {sv.student.status === 'left' && <span className="chip chip--left">Left</span>}
+          </>
+        }
+        sub={
+          sv.partners.length > 0
+            ? `Revision partner${sv.partners.length > 1 ? 's' : ''}: ${sv.partners.join(' & ')}`
+            : 'Not paired for revision yet'
+        }
+        actions={
+          <>
+            <button className="btn btn-sm" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/staff/overview'))}>
+              <Icon name="back" /> Back
+            </button>
+            <button className="btn btn-sm" onClick={() => window.print()}>
+              <Icon name="print" /> Print / PDF
+            </button>
+          </>
+        }
+      />
 
-      <Stats sv={sv} />
       {error && <ErrorBanner text={error} />}
+      {msg && <SuccessBanner text={msg} />}
 
-      <div className="card">
-        <h3 className="mt-0">10-week record</h3>
-        <p className="field-hint no-print">
-          Type each week's plan in the line rows. On revision lines the gold “Revise this week” row shows the carry-over
-          suggestion; type over it to set your own, or tap Reset to go back to the suggestion.
-        </p>
-        <StudentSheet
-          sv={sv}
-          weeks={weeks}
-          currentWeek={current}
-          editable
-          onPlan={(lineId, week, text) => run(() => saveTargets(lineId, 'plan', [{ week, text }]))}
-          onOverride={(lineId, week, text) => run(() => saveTargets(lineId, 'override', [{ week, text }]))}
-        />
-        <ColourLegend />
+      <div className="g-juz">
+        <Stats sv={sv} />
+        <Panel className="no-print">
+          <CurrentJuz key={`${sv.student.id}-${current}`} sv={sv} weeks={weeks} fromWeek={current} onError={setError} />
+        </Panel>
       </div>
 
-      <FillLine sv={sv} weeks={weeks.map((w) => w.week_number)} run={run} />
+      <Panel
+        title="10-week record"
+        extra={
+          isAdmin && (
+            <div className="viewtoggle no-print" role="group" aria-label="Rows shown">
+              <button type="button" aria-pressed={!allRows} onClick={() => setAllRows(false)}>
+                One row per item
+              </button>
+              <button type="button" aria-pressed={allRows} onClick={() => setAllRows(true)}>
+                All rows
+              </button>
+            </div>
+          )
+        }
+      >
+        {allRows ? (
+          <>
+            <p className="field-hint no-print" style={{ marginBottom: 8 }}>
+              Every row the rules use: Planned pages, the gold “Revise this week” suggestion and the “… done” rows. Type a plan straight
+              into a cell.
+            </p>
+            <StudentSheet
+              sv={sv}
+              weeks={weeks}
+              currentWeek={current}
+              editable
+              onPlan={(lineId, week, text) => run(() => saveTargets(lineId, 'plan', [{ week, text }]))}
+              onOverride={(lineId, week, text) => run(() => saveTargets(lineId, 'override', [{ week, text }]))}
+            />
+          </>
+        ) : (
+          <>
+            <p className="field-hint no-print" style={{ marginBottom: 8 }}>
+              Tap a cell to set the plan and mark the result. The cell colours itself: green done, amber part done, red not done or
+              absent, gold a suggested revision portion or a test due.
+            </p>
+            <EntrySheet sv={sv} weeks={weeks} currentWeek={current} onOpen={(lineId, week) => setCell({ lineId, week })} />
+          </>
+        )}
+        <ColourLegend />
+      </Panel>
+
+      <div className="grid g2 no-print" style={{ marginBottom: '1rem' }}>
+        <FillLine sv={sv} weeks={weeks.map((w) => w.week_number)} run={run} />
+        <Panel title="Schedule a juz test">
+          <ScheduleTest
+            sv={sv}
+            weeks={weeks}
+            defaultWeek={current}
+            termId={term.id}
+            onError={setError}
+            onDone={(m) => {
+              setError(null)
+              setMsg(m)
+            }}
+          />
+          <p className="field-hint" style={{ marginTop: 8 }}>
+            A test goes into one week only and shows gold until a result is entered. It does not count towards “Expected by now”.
+          </p>
+        </Panel>
+      </div>
+
+      <StaffQuranMap key={sv.student.id} sv={sv} />
       <Notes sv={sv} run={run} />
       {isAdmin && session && <EnrolmentSettings key={sv.student.id} sv={sv} termId={term.id} run={run} onSaved={reloadTerm} />}
       {isAdmin && session && <LinesEditor sv={sv} termId={term.id} run={run} onSaved={reloadTerm} />}
       <History studentId={sv.student.id} currentTermId={term.id} />
+
+      {cell && <CellDialog sv={sv} lineId={cell.lineId} week={cell.week} onClose={closeCell} onError={setError} />}
     </div>
   )
 }
@@ -93,51 +165,35 @@ export default function StudentPage() {
 function Stats({ sv }: { sv: StudentView }) {
   const t = sv.totals
   return (
-    <div className="st-stats">
-      <div className="st-stat">
-        <span className="st-stat__value">{t.totalMemorised}</span>
-        <span className="st-stat__label">Total memorised</span>
-      </div>
-      <div className="st-stat">
-        <span className="st-stat__value">{t.expectedByNow}</span>
-        <span className="st-stat__label">Expected by now</span>
-      </div>
-      <div className="st-stat">
-        <span className="st-stat__value">{t.totalProjected}</span>
-        <span className="st-stat__label">Total projected</span>
-      </div>
-      <div className="st-stat">
-        <span className="st-stat__value">
-          <StatusText status={t.status} />
-        </span>
-        <span className="st-stat__label">Status</span>
-      </div>
-      <div className="st-stat">
-        <span className="st-stat__value">
-          <AttendanceText pct={t.attendancePct} low={t.attendanceLow} />
-        </span>
-        <span className="st-stat__label">
-          Attendance · {t.weeksAbsent} week{t.weeksAbsent === 1 ? '' : 's'} absent
-        </span>
-      </div>
+    <div className="stats stats--tight">
+      <Stat value={t.totalMemorised} label="Total memorised" />
+      <Stat value={t.expectedByNow} label="Expected by now" />
+      <Stat value={t.totalProjected} label="Total projected" />
+      <Stat value={t.status ?? '—'} label="Status" tone={t.status === 'Behind' ? 'crit' : t.status ? 'good' : undefined} />
+      <Stat
+        value={t.attendancePct === null ? '—' : `${t.attendancePct}%`}
+        label="Attendance"
+        tone={t.attendanceLow ? 'crit' : undefined}
+        note={`${t.weeksAbsent} week${t.weeksAbsent === 1 ? '' : 's'} absent`}
+      />
     </div>
   )
 }
 
-/** T3: fill a whole line at once, e.g. "2.5" every week. */
+/** T3: fill a whole line at once, e.g. "2.5" every week. Tests are never filled forward (T4). */
 function FillLine({ sv, weeks, run }: { sv: StudentView; weeks: number[]; run: (fn: () => Promise<void>) => Promise<void> }) {
   const { saveTargets } = useTerm()
-  const lines = sv.lines.filter((l) => l.type !== 'juz')
+  const lines = sv.lines.filter((l) => l.type !== 'juz' && l.type !== 'juz_tests')
   const [lineId, setLineId] = useState(lines[0]?.id ?? '')
   const [text, setText] = useState('')
   const [from, setFrom] = useState(1)
+  const [warn, setWarn] = useState<string | null>(null)
   const line = lines.find((l) => l.id === lineId)
   if (lines.length === 0) return null
   return (
-    <div className="card no-print">
-      <h3 className="mt-0">Fill a whole line</h3>
-      <div className="flex gap-2 flex-wrap" style={{ alignItems: 'end' }}>
-        <div className="field" style={{ marginBottom: 0 }}>
+    <Panel title="Fill a whole line">
+      <div className="formrow">
+        <div className="field">
           <label htmlFor="fill-line">Line</label>
           <select id="fill-line" value={lineId} onChange={(e) => setLineId(e.target.value)}>
             {lines.map((l) => (
@@ -147,8 +203,8 @@ function FillLine({ sv, weeks, run }: { sv: StudentView; weeks: number[]; run: (
             ))}
           </select>
         </div>
-        <div className="field" style={{ marginBottom: 0 }}>
-          <label htmlFor="fill-text">Target every week</label>
+        <div className="field" style={{ flex: 1, minWidth: 110 }}>
+          <label htmlFor="fill-text">Every week</label>
           <TargetInput
             className=""
             value={text}
@@ -158,7 +214,7 @@ function FillLine({ sv, weeks, run }: { sv: StudentView; weeks: number[]; run: (
             onCommit={setText}
           />
         </div>
-        <div className="field" style={{ marginBottom: 0 }}>
+        <div className="field">
           <label htmlFor="fill-from">From week</label>
           <select id="fill-from" value={from} onChange={(e) => setFrom(Number(e.target.value))}>
             {weeks.map((w) => (
@@ -171,19 +227,25 @@ function FillLine({ sv, weeks, run }: { sv: StudentView; weeks: number[]; run: (
         <button
           className="btn btn-primary"
           disabled={!lineId || !text.trim()}
-          onClick={() =>
-            run(() => saveTargets(lineId, 'plan', weeks.filter((w) => w >= from).map((week) => ({ week, text: text.trim() }))))
-          }
+          onClick={() => {
+            if (isTestText(text)) {
+              setWarn('A test goes into one week only. Use “Schedule a juz test” instead.')
+              return
+            }
+            setWarn(null)
+            void run(() => saveTargets(lineId, 'plan', weeks.filter((w) => w >= from).map((week) => ({ week, text: text.trim() }))))
+          }}
         >
           Fill
         </button>
       </div>
-    </div>
+      {warn && <p className="field-error">{warn}</p>}
+    </Panel>
   )
 }
 
 function Notes({ sv, run }: { sv: StudentView; run: (fn: () => Promise<void>) => Promise<void> }) {
-  const { session, isAdmin } = useAuth()
+  const { session } = useAuth()
   const { reloadTerm } = useTerm()
   const [text, setText] = useState('')
   const [visible, setVisible] = useState(false)
@@ -202,19 +264,17 @@ function Notes({ sv, run }: { sv: StudentView; run: (fn: () => Promise<void>) =>
             </div>
             <p className="note__text">{n.text}</p>
             <div className="flex gap-2 no-print">
-              {isAdmin && (
-                <button
-                  className="btn btn-ghost btn-sm"
-                  onClick={() =>
-                    run(async () => {
-                      await setNoteVisibility(session.token, n.id, !n.visible_to_student)
-                      await reloadTerm()
-                    })
-                  }
-                >
-                  {n.visible_to_student ? 'Hide from student' : 'Show to student'}
-                </button>
-              )}
+              <button
+                className="btn btn-ghost btn-sm"
+                onClick={() =>
+                  run(async () => {
+                    await setNoteVisibility(session.token, n.id, !n.visible_to_student)
+                    await reloadTerm()
+                  })
+                }
+              >
+                {n.visible_to_student ? 'Hide from student' : 'Show to student'}
+              </button>
               <button
                 className="btn btn-ghost btn-sm"
                 onClick={() =>
@@ -246,13 +306,11 @@ function Notes({ sv, run }: { sv: StudentView; run: (fn: () => Promise<void>) =>
           <label htmlFor="note-text">Add a dated note</label>
           <textarea id="note-text" value={text} onChange={(e) => setText(e.target.value)} required />
         </div>
-        {isAdmin && (
-          <label className="tick-box" style={{ marginBottom: 8 }}>
-            <input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} />
-            <span>Student can see this note</span>
-          </label>
-        )}
-        {!isAdmin && <p className="field-hint">Notes are for teachers only unless the admin shares them with the student.</p>}
+        <label className="tick-box" style={{ marginBottom: 8 }}>
+          <input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} />
+          <span>Student can see this note</span>
+        </label>
+        <p className="field-hint">Leave it unticked to keep the note for teachers only. Shared notes show on the student’s record.</p>
         <div>
           <button type="submit" className="btn btn-primary btn-sm">
             Add note
@@ -533,6 +591,63 @@ function History({ studentId, currentTermId }: { studentId: string; currentTermI
         })
       )}
       {error && <ErrorBanner text={error} />}
+    </div>
+  )
+}
+
+/** Staff: the student's Quran map, with an editor. Needs hifdh-student-view.sql. */
+function StaffQuranMap({ sv }: { sv: StudentView }) {
+  const { session } = useAuth()
+  const [map, setMap] = useState<number[] | null>(null)
+  const [missing, setMissing] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const passed = passedJuz(sv)
+
+  useEffect(() => {
+    if (!session) return
+    let alive = true
+    getMemorised(session.token, sv.student.id)
+      .then((pages) => alive && setMap(pages ?? []))
+      .catch((e) => {
+        if (!alive) return
+        setMap([])
+        if (/hf_get_memorised|function|schema cache/i.test(String(e?.message ?? e))) setMissing(true)
+      })
+    return () => {
+      alive = false
+    }
+  }, [session, sv.student.id])
+
+  if (map === null) return null
+  return (
+    <div style={{ marginBottom: '1rem' }}>
+      <QuranMap
+        map={map}
+        passed={passed}
+        extra={
+          !missing && (
+            <button type="button" className="btn btn-sm no-print" onClick={() => setEditing(true)}>
+              <Icon name="pen" /> Edit
+            </button>
+          )
+        }
+        emptyHint={
+          missing
+            ? 'Run supabase/hifdh-student-view.sql in Supabase to turn on the Quran map.'
+            : 'No pages marked yet. Press Edit to mark what this student has memorised; the student sees this map on their record.'
+        }
+      />
+      {editing && session && (
+        <QuranMapEditor
+          name={sv.student.display_name}
+          initial={map}
+          onClose={() => setEditing(false)}
+          onSave={async (pages) => {
+            await setMemorised(session.token, sv.student.id, pages)
+            setMap(pages)
+          }}
+        />
+      )}
     </div>
   )
 }

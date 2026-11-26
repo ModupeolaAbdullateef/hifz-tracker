@@ -389,3 +389,28 @@ describe('7.8 ordering', () => {
     expect([...names].sort(compareNames)).toEqual(['Dr. Adam', 'Md. Bilal', 'Ibrahim', 'Hafidh Omar', 'Sh. Zaid'])
   })
 })
+
+describe('9.2 the cell colours itself against the plan', () => {
+  it('a number equal to the planned pages is green; a smaller number is amber', () => {
+    const cells = run(line('prev5', '5 previous pages'), plans('2.5', '2.5'), { 1: '2.5', 2: '1' }, dayAfter(2))
+    expect(cells[0].colour).toBe('green')
+    expect(cells[1].colour).toBe('amber')
+  })
+
+  it('New Hifdh is coloured against the Planned pages line when its own target is not a number', () => {
+    const cells = computeLine({
+      line: line('new_hifdh', 'New Hifdh'),
+      weeks: WEEKS,
+      targets: plans('Al-Mulk 1-10', 'Al-Mulk 11-20'),
+      results: results({ 1: '2', 2: '1' }),
+      absentWeeks: new Set(),
+      plannedAmount: new Map([
+        [1, 2],
+        [2, 2],
+      ]),
+      today: dayAfter(2),
+    })
+    expect(cells[0].colour).toBe('green')
+    expect(cells[1].colour).toBe('amber')
+  })
+})

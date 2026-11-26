@@ -83,3 +83,61 @@ describe('A1 Excel import', () => {
     expect(inferLineType('Tajweed')).toBe('custom')
   })
 })
+
+// The real sheets start at column B and put the New Hifdh line on the name row.
+function realLayoutWorkbook() {
+  const dates = Array.from({ length: 10 }, (_, i) => new Date(2026, 9, 15 + i * 7))
+  const blank = (n: number) => Array(n).fill(null)
+  const rows = [
+    [null, null, null, null, null, ...Array.from({ length: 10 }, (_, i) => i + 1)],
+    [null, 'Name', 'Target/Schedule', null, null, ...dates, 'Total Memorised', 'Expected by now', 'Total Projected', 'Status', 'ID', 'Weeks absent', 'Attendance'],
+    [null, 'Student 01', 'New Hifdh - Juz 6\n2.5 pages a week', 'Juz 6', 3.5, 'Absent', 'Juz 5 Test - Pass', 2.5, '`N', ...blank(6), 2.5, 5, 25, 'Behind', 'B01', 1, 0.75],
+    [null, null, 'Planned pages', null, null, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5, 2.5],
+    [null, null, 'Juz', null, null, ...blank(10)],
+    [null, null, 'Revision - Juz 30\n1/4 juz a week', 'Juz 30', 'Juz,Hizb', null, '30 1st 1/4', '30 2nd 1/4', ...blank(7)],
+    [null, null, 'Revision done', null, null, null, 'Y MMA', '`N', ...blank(7)],
+    [null, 'Student 02', 'Revision - Juz 29', 'Juz 29', 0, 2, ...blank(9), 2, 0, 20, 'Behind', 'B02', 0, 1],
+    [null, 'New student 1', null, null, null, ...blank(10), null, null, null, null, 'B38', 0, 1],
+  ]
+  const ws = XLSX.utils.aoa_to_sheet(rows, { cellDates: true })
+  // Make the used range start at B, as Excel saves the real sheets.
+  ws['!ref'] = ws['!ref']!.replace(/^A1/, 'B1')
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, ws, '7- 15-10-26 - 17-12-26')
+  return XLSX.read(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }), { cellDates: true })
+}
+
+describe('A1 Excel import, real sheet layout', () => {
+  it('reads columns from A even when the sheet starts at B', async () => {
+    const p = await parseWorkbook(realLayoutWorkbook())
+    expect(p.dates).toHaveLength(10)
+    expect(p.dates[0]).toBe('2026-10-15')
+    const s1 = p.students.find((s) => s.code === 'B01')!
+    expect(s1.pages_before).toBe(3.5)
+    expect(s1.current_juz).toBe('Juz 6')
+  })
+
+  it('imports the name row as the New Hifdh line, splitting test results', async () => {
+    const p = await parseWorkbook(realLayoutWorkbook())
+    const s1 = p.students.find((s) => s.code === 'B01')!
+    const nh = s1.lines[0]
+    expect(nh.type).toBe('new_hifdh')
+    expect(nh.label).toBe('New Hifdh - Juz 6 · 2.5 pages a week')
+    expect(nh.results['1']).toEqual({ value: 'Absent', initials: null })
+    expect(nh.targets['2']).toBe('Juz 5 Test')
+    expect(nh.results['2']).toEqual({ value: 'Pass', initials: null })
+    expect(nh.results['3']).toEqual({ value: '2.5', initials: null })
+    expect(nh.results['4']).toEqual({ value: 'N', initials: null })
+    expect(s1.absent_weeks).toEqual([1])
+    expect(s1.lines.find((l) => l.type === 'juz')!.targets['1']).toBe('Juz 6')
+    expect(s1.lines.find((l) => l.type === 'revision')!.results['2']).toEqual({ value: 'Y', initials: 'MMA' })
+  })
+
+  it('relabels a name-row line called Revision and leaves out blank template students', async () => {
+    const p = await parseWorkbook(realLayoutWorkbook())
+    const s2 = p.students.find((s) => s.code === 'B02')!
+    expect(s2.lines[0]).toMatchObject({ label: 'New Hifdh', type: 'new_hifdh' })
+    expect(p.students.some((s) => s.code === 'B38')).toBe(false)
+    expect(p.issues.some((i) => i.includes('B38'))).toBe(true)
+  })
+})

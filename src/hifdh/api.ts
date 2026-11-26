@@ -288,3 +288,25 @@ export const studentOpen = (link: string, pin: string) =>
 
 export const studentSelfCheck = (link: string, pin: string, lineId: string, week: number, checked: boolean) =>
   rpc<void>('hf_student_selfcheck', { p_link: link, p_pin: pin, p_line_id: lineId, p_week: week, p_checked: checked })
+
+// ---------- Class days per group (A11) ----------
+
+export interface PublicGroup {
+  id: number
+  name: string
+  class_days: string | null
+  class_time: string | null
+}
+
+export const getPublicGroups = () => rpc<PublicGroup[]>('hf_public_groups', {})
+
+export const setGroupSchedule = (token: string, groupId: number, days: string, time: string) =>
+  rpc<void>('hf_set_group_schedule', { p_token: token, p_group_id: groupId, p_days: days, p_time: time })
+
+// ---------- Quran map (hifdh-student-view.sql) ----------
+
+export const getMemorised = (token: string, studentId: string) =>
+  rpc<number[] | null>('hf_get_memorised', { p_token: token, p_student_id: studentId })
+
+export const setMemorised = (token: string, studentId: string, pages: number[]) =>
+  rpc<void>('hf_set_memorised', { p_token: token, p_student_id: studentId, p_pages: pages })
