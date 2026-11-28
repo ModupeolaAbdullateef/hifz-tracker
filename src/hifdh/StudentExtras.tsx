@@ -543,6 +543,7 @@ export function StudentNotes({ sv, weeks }: { sv: StudentView; weeks: Week[] }) 
       if (c.result?.note?.trim()) weekNotes.push({ key: `${line.id}:${c.week}`, week: c.week, line: line.label, text: c.result.note, by: c.result.initials })
     }
   }
+  for (const [week, n] of sv.weekNotes) weekNotes.push({ key: `wn:${week}`, week, line: 'Teacher notes', text: n.text, by: n.author })
   weekNotes.sort((a, b) => b.week - a.week)
   const total = sv.notes.length + weekNotes.length
 
@@ -550,7 +551,7 @@ export function StudentNotes({ sv, weeks }: { sv: StudentView; weeks: Week[] }) 
     <Panel title="Notes from your teacher" count={total}>
       {total === 0 ? (
         <p className="muted" style={{ margin: 0 }}>
-          No notes yet. When your teacher shares a note with you, it appears here.
+          No notes yet. When your teacher writes a note, it appears here.
         </p>
       ) : (
         <ul className="note-list" style={{ margin: 0 }}>

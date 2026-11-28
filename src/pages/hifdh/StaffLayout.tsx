@@ -42,8 +42,8 @@ const NAV: NavSection[] = [
     title: 'Teaching',
     adminOnly: false,
     items: [
-      { to: '/staff', label: 'Record', icon: 'pen', end: true, ownHead: true },
-      { to: '/staff/week', label: 'This week', icon: 'flag', ownHead: true },
+      { to: '/staff', label: 'Weekly Record', short: 'Weekly Record', icon: 'pen', end: true, ownHead: true },
+      { to: '/staff/week', label: 'This week issues', short: 'This week issues', icon: 'flag', ownHead: true },
       { to: '/staff/overview', label: 'Overview', icon: 'grid', ownHead: true },
       { to: '/staff/reminders', label: 'Reminders', icon: 'chat', ownHead: true },
     ],
@@ -52,7 +52,8 @@ const NAV: NavSection[] = [
     title: 'Students',
     adminOnly: true,
     items: [
-      { to: '/staff/admin/students', label: 'Students', icon: 'users', sub: 'Add, rename, mark leavers and send personal links.' },
+      { to: '/staff/admin/add-student', label: 'Add a Student', icon: 'plus', sub: 'One form: details, lines, overall target and Quran memorisation.' },
+      { to: '/staff/admin/students', label: 'Students', icon: 'users', sub: 'Edit or rename, mark leavers and send personal links.' },
       { to: '/staff/admin/partners', label: 'Partners', icon: 'link', sub: 'Revision pairs (or a three) for this term.' },
       { to: '/staff/admin/registration', label: 'Registration', icon: 'check', sub: 'Who is registered this term and who has paid.' },
       { to: '/staff/admin/enquiries', label: 'Enquiries', icon: 'inbox', sub: 'Interest forms sent from the home page.' },
@@ -124,13 +125,17 @@ function Shell() {
 
   const sections = NAV.filter((s) => isAdmin || !s.adminOnly)
   const current = ALL_ITEMS.find((i) => matchPath({ path: i.to, end: true }, location.pathname))
-  const wide = /^\/staff(\/overview)?$/.test(location.pathname) || location.pathname.startsWith('/staff/student/')
+  const wide = location.pathname === '/staff/overview' || location.pathname.startsWith('/staff/student/')
 
-  // Phone bottom bar: the Teaching tabs, plus "More" for admins.
-  const bottom: NavItem[] = isAdmin
-    ? [sections[0].items[0], sections[0].items[1], sections[0].items[2], sections[1].items[0]]
-    : sections[0].items
+  // Point 41, phone bottom bar by role: none for teachers (the Weekly Record is their
+  // only screen); Weekly Record, This week issues and Menu for the admin.
+  const bottom: NavItem[] = isAdmin ? [sections[0].items[0], sections[0].items[1]] : []
   const inBottom = bottom.some((b) => matchPath({ path: b.to, end: true }, location.pathname))
+
+  useEffect(() => {
+    document.body.classList.toggle('role-teacher', !isAdmin)
+    return () => document.body.classList.remove('role-teacher')
+  }, [isAdmin])
 
   const roleText = isAdmin ? 'Admin' : `${group?.name ?? ''} teacher`.trim()
 
@@ -141,7 +146,6 @@ function Shell() {
           <BrandTile />
           <div>
             <b>Hifdh Portal</b>
-            <span className="arabic">بوابة الحفظ</span>
           </div>
         </Link>
         <div className="hlline" />
@@ -230,20 +234,20 @@ function Shell() {
         </main>
       </div>
 
-      <nav className="bottombar no-print" aria-label="Main menu">
-        {bottom.map((i) => (
-          <NavLink key={i.to} to={i.to} end={i.end}>
-            <Icon name={i.icon} />
-            {i.short ?? i.label}
-          </NavLink>
-        ))}
-        {isAdmin && (
+      {isAdmin && (
+        <nav className="bottombar no-print" aria-label="Main menu">
+          {bottom.map((i) => (
+            <NavLink key={i.to} to={i.to} end={i.end}>
+              <Icon name={i.icon} />
+              {i.short ?? i.label}
+            </NavLink>
+          ))}
           <button type="button" onClick={() => setMoreOpen(true)} aria-current={!inBottom ? 'page' : undefined}>
-            <Icon name="layers" />
-            More
+            <Icon name="menu" />
+            Menu
           </button>
-        )}
-      </nav>
+        </nav>
+      )}
 
       {moreOpen && (
         <Dialog title="Menu" onClose={closeMore}>

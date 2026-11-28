@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { todayLondonISO } from '../lib/dates'
-import { absentRpcArgs, getBootstrap, getTermData, resultRpcArgs, setTargets as apiSetTargets } from './api'
-import { buildTermView, patchAbsent, patchResult, patchTargets, type TermView } from './model'
+import { absentRpcArgs, friendlySqlError, getBootstrap, getTermData, resultRpcArgs, setTargets as apiSetTargets, setWeekNote } from './api'
+import { buildTermView, patchAbsent, patchResult, patchTargets, patchWeekNote, type TermView } from './model'
 import { queueWrite } from './sync'
 import type { Bootstrap, Group, Term, TermPayload } from './types'
 
@@ -26,6 +26,8 @@ interface TermContextValue {
   saveResult: (lineId: string, week: number, value: string, note?: string | null, initials?: string | null) => Promise<void>
   setAbsent: (studentId: string, week: number, absent: boolean) => Promise<void>
   saveTargets: (lineId: string, field: 'plan' | 'override', items: { week: number; text: string | null }[]) => Promise<void>
+  /** The teacher's note for a student and week (point 36). */
+  saveWeekNote: (studentId: string, week: number, text: string) => Promise<void>
 }
 
 const TermContext = createContext<TermContextValue | undefined>(undefined)
@@ -151,6 +153,20 @@ export function TermProvider({ children }: { children: ReactNode }) {
     [session],
   )
 
+  const saveWeekNote = useCallback(
+    async (studentId: string, week: number, text: string) => {
+      if (!session || !term) return
+      const author = session.initials || session.display_name
+      try {
+        await setWeekNote(session.token, term.id, studentId, week, text)
+      } catch (e) {
+        throw new Error(friendlySqlError(e))
+      }
+      setPayload((p) => (p ? patchWeekNote(p, studentId, week, text, author) : p))
+    },
+    [session, term],
+  )
+
   const value: TermContextValue = {
     boot,
     groups,
@@ -170,6 +186,7 @@ export function TermProvider({ children }: { children: ReactNode }) {
     saveResult,
     setAbsent,
     saveTargets,
+    saveWeekNote,
   }
 
   return <TermContext.Provider value={value}>{children}</TermContext.Provider>

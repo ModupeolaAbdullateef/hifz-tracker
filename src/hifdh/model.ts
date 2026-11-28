@@ -31,6 +31,10 @@ export interface StudentView {
   pair: Pair | null
   notes: Note[]
   selfChecked: Set<string>
+  /** What the student wrote about their revision, by selfCheckKey(line, week) (S7). */
+  revisionText: Map<string, string>
+  /** The teacher's note for each week of this term (point 36). */
+  weekNotes: Map<number, Note>
 }
 
 export interface TermView {
@@ -60,6 +64,9 @@ export function buildTermView(payload: TermPayload, today: string): TermView {
     absentByStudent.get(a.student_id)!.add(a.week)
   }
   const selfChecked = new Set(payload.selfchecks.map((c) => selfCheckKey(c.line_id, c.week)))
+  const revisionText = new Map(
+    payload.selfchecks.filter((c) => c.text?.trim()).map((c) => [selfCheckKey(c.line_id, c.week), c.text!.trim()] as const),
+  )
   const notesByStudent = groupBy(payload.notes, (n) => n.student_id)
 
   const students = payload.students.map((student) => {
@@ -113,6 +120,11 @@ export function buildTermView(payload: TermPayload, today: string): TermView {
     const partners = pair
       ? pair.members.filter((m) => m.student_id !== student.id && !m.is_me).map((m) => m.display_name)
       : []
+    const studentNotes = notesByStudent.get(student.id) ?? []
+    const weekNotes = new Map<number, Note>()
+    for (const n of studentNotes) {
+      if (n.week != null && (n.term_id == null || n.term_id === payload.term?.id)) weekNotes.set(n.week, n)
+    }
     return {
       student,
       lines,
@@ -123,8 +135,10 @@ export function buildTermView(payload: TermPayload, today: string): TermView {
       juz,
       partners,
       pair,
-      notes: notesByStudent.get(student.id) ?? [],
+      notes: studentNotes.filter((n) => n.week == null),
       selfChecked,
+      revisionText,
+      weekNotes,
     }
   })
 
@@ -204,6 +218,24 @@ export function patchTargets(
     }
   }
   return { ...p, targets }
+}
+
+/** A teacher's note for one week, written on the Weekly Record. */
+export function patchWeekNote(p: TermPayload, studentId: string, week: number, text: string, author: string): TermPayload {
+  const notes = p.notes.filter((n) => !(n.student_id === studentId && n.week === week && (n.term_id == null || n.term_id === p.term.id)))
+  if (text.trim()) {
+    notes.unshift({
+      id: `local-${studentId}-${week}`,
+      student_id: studentId,
+      author,
+      text: text.trim(),
+      visible_to_student: true,
+      created_at: new Date().toISOString(),
+      term_id: p.term.id,
+      week,
+    })
+  }
+  return { ...p, notes }
 }
 
 /** Lines in a sensible display order with the done row under each item line. */

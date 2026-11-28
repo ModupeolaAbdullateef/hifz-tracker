@@ -11,7 +11,7 @@ import { useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { formatUKDate } from '../lib/dates'
 import { Dialog, Icon } from '../ui'
-import { upsertLine } from './api'
+import { ensureTestsLine, friendlySqlError } from './api'
 import { colourClass, TargetInput } from './components'
 import type { StudentView } from './model'
 import { isRevisionLine, isTestText, type CellColour, type Line, type Week, type WeekCell } from './rules'
@@ -48,7 +48,8 @@ export function EntrySheet({
   sv: StudentView
   weeks: Week[]
   currentWeek: number
-  onOpen: (lineId: string, week: number) => void
+  /** Leave out for a view-only sheet (A12: only the admin edits a student's page). */
+  onOpen?: (lineId: string, week: number) => void
 }) {
   const lines = entryLines(sv)
   return (
@@ -81,17 +82,14 @@ export function EntrySheet({
                 <td key={c.week} data-current={c.week === currentWeek} className={c.cancelled ? 'cancelled' : colourClass(entryColour(c))}>
                   {c.cancelled ? (
                     'No class'
-                  ) : (
+                  ) : onOpen ? (
                     <button type="button" className="cellbtn" onClick={() => onOpen(line.id, c.week)} aria-label={`${line.label}, week ${c.week}`}>
-                      <span className="ct">{c.target ?? (line.has_done ? '' : '—')}</span>
-                      {c.carried && c.plan && c.plan !== c.target && <span className="plan-note">Plan: {c.plan}</span>}
-                      {resultText(c) && (
-                        <span className="cr">
-                          {resultText(c)}
-                          {c.result?.initials && <span className="initials"> {c.result.initials}</span>}
-                        </span>
-                      )}
+                      <CellBody line={line} c={c} />
                     </button>
+                  ) : (
+                    <span className="cellbtn cellbtn--static">
+                      <CellBody line={line} c={c} />
+                    </span>
                   )}
                 </td>
               ))}
@@ -100,6 +98,21 @@ export function EntrySheet({
         </tbody>
       </table>
     </div>
+  )
+}
+
+function CellBody({ line, c }: { line: Line; c: WeekCell }) {
+  return (
+    <>
+      <span className="ct">{c.target ?? (line.has_done ? '' : '—')}</span>
+      {c.carried && c.plan && c.plan !== c.target && <span className="plan-note">Plan: {c.plan}</span>}
+      {resultText(c) && (
+        <span className="cr">
+          {resultText(c)}
+          {c.result?.initials && <span className="initials"> {c.result.initials}</span>}
+        </span>
+      )}
+    </>
   )
 }
 
@@ -388,14 +401,13 @@ export function ScheduleTest({
   onError: (e: string | null) => void
   onDone: (msg: string) => void
 }) {
-  const { session, isAdmin } = useAuth()
+  const { session } = useAuth()
   const { saveTargets, reloadTerm } = useTerm()
   const [week, setWeek] = useState(defaultWeek)
   const juz = sv.juz.get(defaultWeek)
   const [text, setText] = useState(juz ? `Juz ${juz} Test` : '')
 
   const testsLine = sv.lines.find((l) => l.type === 'juz_tests')
-  const newHifdh = sv.lines.find((l) => l.type === 'new_hifdh')
 
   async function schedule() {
     onError(null)
@@ -404,34 +416,23 @@ export function ScheduleTest({
       onError('Write the test as “Juz 29 Test” or “5 Juz Test”.')
       return
     }
+    if (!session) return
     try {
-      let line = testsLine
-      // A test shares the New Hifdh line only when that week has no pages planned; otherwise it needs its own line.
-      const nhCell = newHifdh ? sv.cells.get(newHifdh.id)?.find((c) => c.week === week) : undefined
-      if (!line && newHifdh && !nhCell?.plan) line = newHifdh
-      if (!line) {
-        if (!isAdmin || !session) {
-          onError('This week already has New Hifdh pages, so the test needs a “Juz tests” line. Ask the admin to add one.')
-          return
-        }
-        const id = await upsertLine(session.token, {
-          id: null,
-          termId,
-          studentId: sv.student.id,
-          label: 'Juz tests',
-          type: 'juz_tests',
-          hasDone: true,
-          doneLabel: 'Test result',
-        })
+      // T4 (27/11/2026): tests go only on the Juz tests line, and a student has one test due at a time.
+      let lineId = testsLine?.id
+      if (!lineId) {
+        lineId = await ensureTestsLine(session.token, termId, sv.student.id)
         await reloadTerm()
-        await saveTargets(id, 'plan', [{ week, text: t }])
-        onDone(`Added a “Juz tests” line and scheduled ${t} for week ${week}.`)
-        return
       }
-      await saveTargets(line.id, 'plan', [{ week, text: t }])
-      onDone(`${t} scheduled for week ${week}.`)
+      const pending = (testsLine ? sv.cells.get(testsLine.id) ?? [] : [])
+        .filter((c) => c.week !== week && c.isTest && !c.result)
+        .map((c) => ({ week: c.week, text: null as string | null }))
+      await saveTargets(lineId, 'plan', [...pending, { week, text: t }])
+      onDone(
+        `${t} scheduled for week ${week}.${pending.length ? ` The earlier test with no result (week ${pending.map((p) => p.week).join(', ')}) was replaced.` : ''}`,
+      )
     } catch (e) {
-      onError(e instanceof Error ? e.message : 'Could not save.')
+      onError(friendlySqlError(e))
     }
   }
 

@@ -125,7 +125,49 @@ export function inferLineType(label: string): LineType {
   if (/5\s*prev|previous\s*pages|prev(ious)?\s*5/.test(l)) return 'prev5'
   if (/previous\s*half|old\s*half/.test(l)) return 'half_revision'
   if (/^revision/.test(l)) return 'revision'
+  if (/tajweed/.test(l)) return 'tajweed'
   return 'custom'
+}
+
+/** "Tajweed · With Dr. Md, Hafidh Md, …" -> "Tajweed": the teachers' names don't belong in the label. */
+function lineLabel(raw: string, type: LineType): string {
+  const label = cleanLabel(raw)
+  if (type !== 'tajweed') return label
+  const first = label.split(' · ')[0].trim()
+  return /^tajweed/i.test(first) ? 'Tajweed' : first
+}
+
+/**
+ * T4 (27/11/2026): juz tests live only on the Juz tests line. The sheets
+ * often type the same test on New Hifdh and 5 previous pages in one week;
+ * both become one test, with its Pass / Fail / Redo result.
+ */
+export function moveTestsToTestsLine(s: Pick<ImportStudent, 'lines'>): void {
+  const found: { week: string; plan: string; result: ImportLine['results'][string] | null }[] = []
+  for (const l of s.lines) {
+    if (l.type === 'juz_tests') continue
+    for (const [week, plan] of Object.entries(l.targets)) {
+      if (!/\btest\b/i.test(plan)) continue
+      const r = l.results[week]
+      const testResult = r && /^(pass|fail|redo)$/i.test(r.value) ? r : null
+      found.push({ week, plan, result: testResult })
+      delete l.targets[week]
+      if (testResult) delete l.results[week]
+    }
+  }
+  if (found.length === 0) return
+  let tests = s.lines.find((l) => l.type === 'juz_tests')
+  if (!tests) {
+    tests = { label: 'Juz tests', type: 'juz_tests', has_done: true, done_label: 'Test result', targets: {}, results: {} }
+    const juzIdx = s.lines.findIndex((l) => l.type === 'juz')
+    s.lines.splice(juzIdx >= 0 ? juzIdx + 1 : s.lines.length, 0, tests)
+  }
+  tests.has_done = true
+  tests.done_label = tests.done_label ?? 'Test result'
+  for (const f of found) {
+    if (!tests.targets[f.week]) tests.targets[f.week] = f.plan
+    if (f.result && !tests.results[f.week]) tests.results[f.week] = f.result
+  }
 }
 
 const isDoneLabel = (label: string) => /\bdone\s*$/i.test(label) || /^test result/i.test(label)
@@ -301,7 +343,8 @@ export async function parseWorkbook(wb: WorkBook): Promise<ImportPreview> {
       continue
     }
 
-    const line: ImportLine = { label: cleanLabel(label), type: inferLineType(label), has_done: false, done_label: null, targets: {}, results: {} }
+    const type = inferLineType(label)
+    const line: ImportLine = { label: lineLabel(label, type), type, has_done: false, done_label: null, targets: {}, results: {} }
     weekCells((week, v) => {
       const raw = typeof v === 'number' ? String(v) : text(v)
       if (/\btest\b/i.test(raw)) {
@@ -334,6 +377,7 @@ export async function parseWorkbook(wb: WorkBook): Promise<ImportPreview> {
         l.done_label = `${l.label} done`
       }
     }
+    moveTestsToTestsLine(s)
     // Current juz (T5) goes in week 1 of the Juz line so every week shows it.
     const juzLine = s.lines.find((l) => l.type === 'juz')
     if (s.current_juz && juzLine && Object.keys(juzLine.targets).length === 0) juzLine.targets['1'] = s.current_juz

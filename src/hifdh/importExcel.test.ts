@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as XLSX from 'xlsx'
-import { inferLineType, parseWorkbook } from './importExcel'
+import { inferLineType, moveTestsToTestsLine, parseWorkbook, type ImportLine } from './importExcel'
 
 // A small workbook laid out as section 8.3 describes the real record sheets.
 function sampleWorkbook() {
@@ -80,7 +80,9 @@ describe('A1 Excel import', () => {
     expect(inferLineType('Previous Half')).toBe('half_revision')
     expect(inferLineType('Old Half')).toBe('half_revision')
     expect(inferLineType('Juz tests')).toBe('juz_tests')
-    expect(inferLineType('Tajweed')).toBe('custom')
+    expect(inferLineType('Tajweed · With Dr. Md or MMA')).toBe('tajweed')
+    expect(inferLineType('1/2 page for Tajweed')).toBe('tajweed')
+    expect(inferLineType('Istidraak')).toBe('custom')
   })
 })
 
@@ -124,8 +126,11 @@ describe('A1 Excel import, real sheet layout', () => {
     expect(nh.type).toBe('new_hifdh')
     expect(nh.label).toBe('New Hifdh - Juz 6 · 2.5 pages a week')
     expect(nh.results['1']).toEqual({ value: 'Absent', initials: null })
-    expect(nh.targets['2']).toBe('Juz 5 Test')
-    expect(nh.results['2']).toEqual({ value: 'Pass', initials: null })
+    // T4: the test moves to the Juz tests line, with its result.
+    const tests = s1.lines.find((l) => l.type === 'juz_tests')!
+    expect(nh.targets['2']).toBeUndefined()
+    expect(tests.targets['2']).toBe('Juz 5 Test')
+    expect(tests.results['2']).toEqual({ value: 'Pass', initials: null })
     expect(nh.results['3']).toEqual({ value: '2.5', initials: null })
     expect(nh.results['4']).toEqual({ value: 'N', initials: null })
     expect(s1.absent_weeks).toEqual([1])
@@ -139,5 +144,41 @@ describe('A1 Excel import, real sheet layout', () => {
     expect(s2.lines[0]).toMatchObject({ label: 'New Hifdh', type: 'new_hifdh' })
     expect(p.students.some((s) => s.code === 'B38')).toBe(false)
     expect(p.issues.some((i) => i.includes('B38'))).toBe(true)
+  })
+})
+
+describe('T4: juz tests only on the Juz tests line (27/11/2026)', () => {
+  const line = (type: ImportLine['type'], label: string, targets: Record<string, string>, results: ImportLine['results'] = {}): ImportLine => ({
+    label,
+    type,
+    has_done: true,
+    done_label: `${label} done`,
+    targets,
+    results,
+  })
+
+  it('moves a test typed on two lines in one week to a single Juz tests line, with its result', () => {
+    const s = {
+      lines: [
+        line('new_hifdh', 'New Hifdh', { '5': 'Juz 29 Test', '6': '2' }, { '5': { value: 'Pass', initials: 'MG' }, '6': { value: 'Y', initials: null } }),
+        { ...line('juz', 'Juz', { '1': 'Juz 29' }), has_done: false, done_label: null },
+        line('prev5', '5 previous pages', { '5': 'Juz 29 Test', '6': '5' }, { '5': { value: 'Pass', initials: 'MG' } }),
+      ],
+    }
+    moveTestsToTestsLine(s)
+    const tests = s.lines.filter((l) => l.type === 'juz_tests')
+    expect(tests).toHaveLength(1)
+    expect(s.lines[2]).toBe(tests[0]) // straight after the Juz line
+    expect(tests[0].targets).toEqual({ '5': 'Juz 29 Test' })
+    expect(tests[0].results['5']).toEqual({ value: 'Pass', initials: 'MG' })
+    expect(s.lines[0].targets).toEqual({ '6': '2' })
+    expect(s.lines[0].results).toEqual({ '6': { value: 'Y', initials: null } })
+    expect(s.lines[3].targets).toEqual({ '6': '5' })
+  })
+
+  it('leaves a student with no tests alone', () => {
+    const s = { lines: [line('new_hifdh', 'New Hifdh', { '1': '2' })] }
+    moveTestsToTestsLine(s)
+    expect(s.lines).toHaveLength(1)
   })
 })

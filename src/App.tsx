@@ -10,7 +10,7 @@ import ThisWeek from './pages/hifdh/ThisWeek'
 import Reminders from './pages/hifdh/Reminders'
 import StudentPage from './pages/hifdh/StudentPage'
 import StudentRecord from './pages/hifdh/StudentRecord'
-import Students from './pages/hifdh/admin/Students'
+import Students, { AddStudent } from './pages/hifdh/admin/Students'
 import Registration from './pages/hifdh/admin/Registration'
 import Partners from './pages/hifdh/admin/Partners'
 import Terms from './pages/hifdh/admin/Terms'
@@ -41,6 +41,7 @@ export default function App() {
           <Route path="week" element={<ThisWeek />} />
           <Route path="reminders" element={<Reminders />} />
           <Route path="student/:studentId" element={<StudentPage />} />
+          <Route path="admin/add-student" element={<AddStudent />} />
           <Route path="admin/students" element={<Students />} />
           <Route path="admin/registration" element={<Registration />} />
           <Route path="admin/partners" element={<Partners />} />

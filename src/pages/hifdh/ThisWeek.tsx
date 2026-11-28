@@ -43,8 +43,11 @@ export default function ThisWeek() {
       if (isRevisionLine(line) && c.target && !c.isTest && (c.kind === 'N' || (c.passed && c.kind === 'empty'))) {
         revisionNotDone.push({ id, name, detail: `${line.label}: ${c.target}${c.kind === 'N' ? ' (N)' : ''}` })
       }
-      if (c.isTest && (c.kind === 'empty' || c.kind === 'absent')) testsDue.push({ id, name, detail: c.target ?? '' })
-      if (c.isTest && (c.kind === 'pass' || c.kind === 'fail')) {
+      // T4: one juz test per student at a time, so a student is listed once.
+      if (c.isTest && (c.kind === 'empty' || c.kind === 'absent') && !testsDue.some((x) => x.id === id)) {
+        testsDue.push({ id, name, detail: c.target ?? '' })
+      }
+      if (c.isTest && (c.kind === 'pass' || c.kind === 'fail') && !testResults.some((x) => x.id === id)) {
         testResults.push({
           id,
           name,
@@ -58,7 +61,7 @@ export default function ThisWeek() {
     <div>
       <PageHead
         eyebrow={['Teaching', group?.name, term.name].filter(Boolean).join(' · ')}
-        title="This week"
+        title="This week issues"
         sub={wk ? `Who needs attention in week ${week} (${formatUKDate(wk.class_date)}).` : undefined}
         actions={
           <select aria-label="Week" value={week} onChange={(e) => setWeek(Number(e.target.value))}>

@@ -29,6 +29,8 @@ export interface TermStudent {
   display_name: string
   status: 'active' | 'left' | 'archived'
   notes: string | null
+  /** The student's overall target for the course, e.g. "Juz 6+7" (point 38). */
+  overall_target?: string | null
   is_teacher: boolean
   pages_before: number
   projected_override: number | null
@@ -71,12 +73,17 @@ export interface Note {
   text: string
   visible_to_student: boolean
   created_at: string
+  /** Set for a teacher's note on one week of the Weekly Record (point 36). */
+  term_id?: number | null
+  week?: number | null
 }
 
 export interface SelfCheck {
   line_id: string
   week: number
   checked_at: string
+  /** What the student wrote about their revision (S7). */
+  text?: string | null
 }
 
 export interface TermPayload {
@@ -105,6 +112,7 @@ export interface AdminStudent {
   display_name: string
   status: 'active' | 'left' | 'archived'
   notes: string | null
+  overall_target?: string | null
   link_token: string
   pin: string
   term_ids: number[]
@@ -127,7 +135,14 @@ export const LINE_TEMPLATES: LineTemplate[] = [
   { label: 'Previous Half', type: 'half_revision', has_done: true, done_label: 'Revision done' },
   { label: 'Old Half', type: 'half_revision', has_done: true, done_label: 'Revision done' },
   { label: 'Juz tests', type: 'juz_tests', has_done: true, done_label: 'Test result' },
+  { label: 'Tajweed', type: 'tajweed', has_done: true, done_label: 'Tajweed done' },
 ]
+
+/** 9.8: a student has one previous pages line, either 5 previous pages or their whole Hifdh. */
+export const PREV_PAGES_OPTIONS = {
+  five: { label: '5 previous pages', type: 'prev5', has_done: true, done_label: '5 previous pages done' },
+  whole: { label: 'Previous pages - whole Hifdh', type: 'prev5', has_done: true, done_label: 'Previous pages done' },
+} satisfies Record<string, LineTemplate>
 
 export const DEFAULT_TEMPLATE_LABELS = ['New Hifdh', 'Planned pages', 'Juz', '5 previous pages', 'Revision', 'Juz tests']
 

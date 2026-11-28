@@ -46,7 +46,7 @@ export default function Home() {
               Register interest
             </button>
             <Link to="/record" className="btn btn-onbrand">
-              Already enrolled? My record
+              Already enrolled? Student login
             </Link>
           </div>
         </div>
@@ -109,11 +109,11 @@ export default function Home() {
         <div className="stack">
           <Panel title="Students: your record" accent="info">
             <p>
-              Open the <strong>personal link</strong> your teacher sent you and enter your 4-digit PIN. You will see this week’s targets,
-              your 10-week record, your revision partner and your progress.
+              Tap <strong>Student login</strong> and enter your student ID (or name) and your 4-digit PIN. You will see this week’s
+              targets, write in your revision, and see your progress and reminders.
             </p>
             <Link to="/record" className="btn btn-secondary btn-sm">
-              How to open my record
+              Student login
             </Link>
           </Panel>
           <Panel title="Questions" flush>

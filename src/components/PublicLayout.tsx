@@ -13,7 +13,6 @@ export function PublicTop({ right }: { right?: ReactNode }) {
           <BrandTile size={40} />
           <div>
             <b>Hifdh Portal</b>
-            <span className="arabic">بوابة الحفظ</span>
           </div>
         </Link>
         {right ?? (
@@ -21,7 +20,9 @@ export function PublicTop({ right }: { right?: ReactNode }) {
             <NavLink to="/" end>
               Home
             </NavLink>
-            <NavLink to="/record">My record</NavLink>
+            <NavLink to="/record" className="pub-nav__login">
+              Student login
+            </NavLink>
             <NavLink to="/docs">Useful docs</NavLink>
             <NavLink to={session ? '/staff' : '/staff/login'}>{session ? 'Staff area' : 'Staff login'}</NavLink>
           </nav>
@@ -41,7 +42,7 @@ export function PublicFoot() {
           <b>Hifdh Portal</b> · Online Hifdh classes
         </span>
         <Link to="/docs">Useful docs</Link>
-        <Link to="/record">My record</Link>
+        <Link to="/record">Student login</Link>
         <Link to={session ? '/staff' : '/staff/login'}>{session ? 'Staff area' : 'Staff login'}</Link>
       </div>
     </footer>

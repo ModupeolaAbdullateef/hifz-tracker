@@ -16,19 +16,22 @@ hosted on GitHub Pages via GitHub Actions. The specification is
 | --- | --- | --- |
 | Admin | Admin code, then pick or type their name and initials | Both groups, every page |
 | Teacher | Their group's code (Brothers or Sisters), then pick their name | Their own group only |
-| Student | Personal link + 4-digit PIN | Only their own record and their partner's name |
+| Student | Student login (ID or name + 4-digit PIN), or their personal link | Their Weekly Record (where they write their revision), My progress and Reminders |
 
 Staff stay logged in on a device for 12 hours.
 
 ## For teachers
 
-- **Record**: today's week opens by default. Tap a name to open their lines,
-  then tap **Y**, **N** or **Absent**, or type a number for part done. **Absent**
-  next to the name marks every line Absent in one tap. Your initials go on each
+- **Weekly Record**: today's week opens by default. Tap a name to open that
+  student alone: type the New Hifdh pages done (green when it meets the target,
+  amber when lower), tap **Y**, **N** or **Part** for previous pages, **Y** /
+  **N** for Tajweed, and write a note for the week. The student writes their
+  own revision; you read it. **Absent** next to the name marks the whole week
+  Absent in one tap. Your initials go on each
   result automatically; change them in the Initials box if someone else tested.
   Results save straight away and, with no signal, are queued and sent when
   you're back online (the “waiting to sync” badge shows how many).
-- **Overview**: one row per student with weeks 1–10, Total memorised, Expected
+- **Overview** (desktop): one row per student with weeks 1–10, Total memorised, Expected
   by now, Total projected, Status, Weeks absent and Attendance. Tap a name to
   see their lines. **Print** gives a one-page copy with name lines only.
 - **This week**: Behind, Absent, Revision not done, Juz tests due, Test results.
@@ -72,8 +75,11 @@ dialogs, icons) live in `src/ui`.
 
 1. In the Supabase SQL editor, run `supabase/setup.sql`, then
    `supabase/hifdh.sql`, then `supabase/hifdh-class-days.sql` (class days per
-   group for the home page) and `supabase/hifdh-student-view.sql` (the Quran
-   map, and teachers sharing notes with students). All are safe to run again.
+   group for the home page) and `supabase/hifdh-weekly-record.sql` (the
+   27/11/2026 review: Tajweed lines, juz tests on the Juz tests line, students
+   writing their own revision, week notes, overall targets, Student login and
+   the Quran map; it includes `hifdh-student-view.sql`). All are safe to run
+   again.
 2. If this is a brand-new database, set the first codes once (see the bottom
    of `setup.sql`). Both groups start with the existing teacher code; give each
    group its own on the **Codes** page.

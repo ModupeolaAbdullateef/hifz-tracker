@@ -16,6 +16,7 @@ export type LineType =
   | 'revision'
   | 'half_revision'
   | 'juz_tests'
+  | 'tajweed'
   | 'custom'
 
 export const LINE_TYPE_LABELS: Record<LineType, string> = {
@@ -26,6 +27,7 @@ export const LINE_TYPE_LABELS: Record<LineType, string> = {
   revision: 'Revision',
   half_revision: 'Previous Half / Old Half revision',
   juz_tests: 'Juz tests',
+  tajweed: 'Tajweed',
   custom: 'Custom',
 }
 
@@ -221,7 +223,7 @@ export function isRevisionLine(line: Pick<Line, 'label' | 'type' | 'done_label'>
 
 /** Lines whose plan never shifts: New Hifdh pages, lines with no done row, and the juz line. */
 function isFixedLine(line: Line): boolean {
-  return line.type === 'new_hifdh' || line.type === 'juz' || !line.has_done
+  return line.type === 'new_hifdh' || line.type === 'juz' || line.type === 'tajweed' || !line.has_done
 }
 
 // ---------------------------------------------------------------------------

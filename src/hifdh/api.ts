@@ -310,3 +310,40 @@ export const getMemorised = (token: string, studentId: string) =>
 
 export const setMemorised = (token: string, studentId: string, pages: number[]) =>
   rpc<void>('hf_set_memorised', { p_token: token, p_student_id: studentId, p_pages: pages })
+
+// ---------- Weekly Record and student login (hifdh-weekly-record.sql) ----------
+
+/** A missing function means the SQL for this feature hasn't been run yet. */
+export function friendlySqlError(e: unknown, file = 'hifdh-weekly-record.sql'): string {
+  const msg = e instanceof Error ? e.message : String(e)
+  if (/could not find the function|schema cache|does not exist/i.test(msg)) {
+    return `This needs supabase/${file} to be run in Supabase first.`
+  }
+  return msg || 'Could not save.'
+}
+
+export const studentLogin = (who: string, pin: string) => rpc<{ link: string }>('hf_student_login', { p_who: who, p_pin: pin })
+
+export const studentRevision = (link: string, pin: string, lineId: string, week: number, text: string) =>
+  rpc<void>('hf_student_revision', { p_link: link, p_pin: pin, p_line_id: lineId, p_week: week, p_text: text })
+
+export const setWeekNote = (token: string, termId: number, studentId: string, week: number, text: string) =>
+  rpc<void>('hf_set_week_note', { p_token: token, p_term_id: termId, p_student_id: studentId, p_week: week, p_text: text })
+
+export const studentSetup = (
+  token: string,
+  studentId: string,
+  termId: number | null,
+  overallTarget: string | null,
+  weeklyPages: string | null,
+) =>
+  rpc<void>('hf_student_setup', {
+    p_token: token,
+    p_student_id: studentId,
+    p_term_id: termId,
+    p_overall_target: overallTarget,
+    p_weekly_pages: weeklyPages,
+  })
+
+export const ensureTestsLine = (token: string, termId: number, studentId: string) =>
+  rpc<string>('hf_ensure_tests_line', { p_token: token, p_term_id: termId, p_student_id: studentId })

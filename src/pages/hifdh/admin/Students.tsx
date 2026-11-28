@@ -16,25 +16,8 @@ import { copyText, studentLink } from '../../../hifdh/components'
 import { compareNames } from '../../../hifdh/rules'
 import { useTerm } from '../../../hifdh/TermContext'
 import { DEFAULT_TEMPLATE_LABELS, LINE_TEMPLATES, type AdminStudent } from '../../../hifdh/types'
-
-function nextCode(students: AdminStudent[], prefix: string): string {
-  const nums = students
-    .map((s) => new RegExp(`^${prefix}(\\d+)$`, 'i').exec(s.code))
-    .filter(Boolean)
-    .map((m) => Number(m![1]))
-  const next = (nums.length ? Math.max(...nums) : 0) + 1
-  return `${prefix}${String(next).padStart(2, '0')}`
-}
-
-const emptyForm = {
-  id: null as string | null,
-  displayName: '',
-  code: '',
-  notes: '',
-  pagesBefore: '',
-  startingJuz: '',
-  templates: DEFAULT_TEMPLATE_LABELS,
-}
+import { Dialog, Icon } from '../../../ui'
+import StudentForm, { NewStudentCard, type CreatedStudent } from './StudentForm'
 
 export default function Students() {
   const { session } = useAuth()
@@ -43,12 +26,9 @@ export default function Students() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
-  const [created, setCreated] = useState<{ name: string; link: string; pin: string } | null>(null)
-  const [form, setForm] = useState(emptyForm)
+  const [editing, setEditing] = useState<AdminStudent | null>(null)
   const [showPin, setShowPin] = useState<Set<string>>(new Set())
   const [filter, setFilter] = useState('')
-
-  const prefix = (group?.name ?? 'S').charAt(0).toUpperCase()
 
   const load = useCallback(async () => {
     if (!session || !group) return
@@ -85,32 +65,6 @@ export default function Students() {
     }
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    if (!session || !group) return
-    await run(async () => {
-      const isNew = !form.id
-      const res = await upsertStudent(session.token, {
-        id: form.id,
-        groupId: group.id,
-        code: form.code || nextCode(students, prefix),
-        displayName: form.displayName,
-        notes: form.notes || null,
-        termId: isNew && term ? term.id : null,
-        pagesBefore: form.pagesBefore === '' ? null : Number(form.pagesBefore),
-        startingJuz: form.startingJuz === '' ? null : Number(form.startingJuz),
-        lines: isNew ? LINE_TEMPLATES.filter((t) => form.templates.includes(t.label)) : [],
-      })
-      if (isNew) {
-        setCreated({ name: form.displayName, link: studentLink(res.link_token), pin: res.pin })
-      } else {
-        setMessage(`${form.displayName} updated everywhere. Their link and PIN are unchanged.`)
-      }
-      setForm(emptyForm)
-      await Promise.all([load(), reloadTerm()])
-    })
-  }
-
   async function enrol(s: AdminStudent) {
     if (!session || !term || !group) return
     await run(async () => {
@@ -132,82 +86,17 @@ export default function Students() {
 
   return (
     <AdminGuard>
-      <div className="card">
-        <h2 className="mt-0">{form.id ? 'Edit student' : `Add a student to ${group.name}`}</h2>
-        <form onSubmit={handleSubmit}>
-          <div className="flex gap-3 flex-wrap">
-            <div className="field" style={{ flex: 2, minWidth: 200 }}>
-              <label htmlFor="st-name">Name</label>
-              <input id="st-name" value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} required />
-            </div>
-            <div className="field" style={{ flex: 1, minWidth: 100 }}>
-              <label htmlFor="st-code">ID</label>
-              <input
-                id="st-code"
-                value={form.code}
-                placeholder={nextCode(students, prefix)}
-                onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
-              />
-            </div>
-          </div>
-          {!form.id && (
-            <>
-              <div className="flex gap-3 flex-wrap">
-                <div className="field">
-                  <label htmlFor="st-pages">Pages memorised before term</label>
-                  <input id="st-pages" type="number" step={0.5} value={form.pagesBefore} onChange={(e) => setForm({ ...form, pagesBefore: e.target.value })} />
-                </div>
-                <div className="field">
-                  <label htmlFor="st-juz">Starting juz</label>
-                  <input id="st-juz" type="number" min={1} max={30} value={form.startingJuz} onChange={(e) => setForm({ ...form, startingJuz: e.target.value })} />
-                </div>
-              </div>
-              <fieldset className="field" style={{ border: 'none', padding: 0 }}>
-                <legend>Lines to create {term ? `in ${term.name}` : '(create a term first)'}</legend>
-                <div className="flex gap-2 flex-wrap">
-                  {LINE_TEMPLATES.map((t) => (
-                    <label key={t.label} className="tick-box">
-                      <input
-                        type="checkbox"
-                        checked={form.templates.includes(t.label)}
-                        onChange={(e) =>
-                          setForm({
-                            ...form,
-                            templates: e.target.checked ? [...form.templates, t.label] : form.templates.filter((x) => x !== t.label),
-                          })
-                        }
-                      />
-                      <span>{t.label}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            </>
-          )}
-          <div className="field">
-            <label htmlFor="st-notes">Admin notes (not shown to the student)</label>
-            <textarea id="st-notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-          </div>
-          {error && <ErrorBanner text={error} />}
-          {message && <SuccessBanner text={message} />}
-          <div className="flex gap-2">
-            <button type="submit" className="btn btn-primary">
-              {form.id ? 'Save changes' : 'Add student'}
-            </button>
-            {form.id && (
-              <button type="button" className="btn btn-ghost" onClick={() => setForm(emptyForm)}>
-                Cancel
-              </button>
-            )}
-          </div>
-        </form>
-        {created && <NewStudentCard {...created} onClose={() => setCreated(null)} />}
-      </div>
-
+      {error && <ErrorBanner text={error} />}
+      {message && <SuccessBanner text={message} />}
       <div className="card">
         <div className="flex-between flex-wrap gap-2">
           <h2 className="mt-0">{group.name} students</h2>
-          <input aria-label="Find a student" placeholder="Find…" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ maxWidth: 200 }} />
+          <div className="flex gap-2 flex-wrap">
+            <input aria-label="Find a student" placeholder="Find…" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ maxWidth: 200 }} />
+            <Link to="/staff/admin/add-student" className="btn btn-primary btn-sm">
+              <Icon name="plus" /> Add a Student
+            </Link>
+          </div>
         </div>
         {loading ? (
           <LoadingState />
@@ -268,9 +157,7 @@ export default function Students() {
                         <div className="flex gap-1 flex-wrap">
                           <button
                             className="btn btn-ghost btn-sm"
-                            onClick={() =>
-                              setForm({ ...emptyForm, id: s.id, displayName: s.display_name, code: s.code, notes: s.notes ?? '' })
-                            }
+                            onClick={() => setEditing(s)}
                           >
                             Edit / rename
                           </button>
@@ -388,34 +275,73 @@ export default function Students() {
           </div>
         )}
       </div>
+      {editing && (
+        <Dialog title={`Edit ${editing.display_name}`} onClose={() => setEditing(null)} wide>
+          <StudentForm
+            key={editing.id}
+            student={editing}
+            students={students}
+            onCancel={() => setEditing(null)}
+            onDone={({ message: m }) => {
+              setEditing(null)
+              setMessage(m)
+              void load()
+            }}
+          />
+        </Dialog>
+      )}
     </AdminGuard>
   )
 }
 
-function NewStudentCard({ name, link, pin, onClose }: { name: string; link: string; pin: string; onClose: () => void }) {
-  const message = `Assalamu alaikum ${name}. Your Hifdh record: ${link} \nYour PIN: ${pin}`
+/** A3: "Add a Student" (its own menu button). */
+export function AddStudent() {
+  const { session } = useAuth()
+  const { group } = useTerm()
+  const [students, setStudents] = useState<AdminStudent[]>([])
+  const [created, setCreated] = useState<CreatedStudent | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+  const [formKey, setFormKey] = useState(0)
+
+  const load = useCallback(async () => {
+    if (!session || !group) return
+    try {
+      setStudents(await getAdminStudents(session.token, group.id))
+    } catch {
+      setStudents([])
+    }
+  }, [session, group])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  if (!group) return <EmptyState text="No group selected." />
   return (
-    <div className="warning-box" style={{ marginTop: 16 }}>
-      <p className="mt-0">
-        <strong>{name} added.</strong> Send them their personal link and PIN:
-      </p>
-      <div className="copy-row">
-        <code>{link}</code>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => copyText(link)}>
-          Copy link
-        </button>
+    <AdminGuard>
+      <div className="card">
+        <h2 className="mt-0">Add a student to {group.name}</h2>
+        <StudentForm
+          key={formKey}
+          students={students}
+          onDone={({ created: c, message: m }) => {
+            setCreated(c ?? null)
+            setMessage(m)
+            setFormKey((k) => k + 1)
+            void load()
+          }}
+        />
+        {message && !created && <SuccessBanner text={message} />}
+        {created && (
+          <NewStudentCard
+            {...created}
+            onClose={() => {
+              setCreated(null)
+              setMessage(null)
+            }}
+          />
+        )}
       </div>
-      <p>
-        PIN: <strong style={{ fontSize: '1.2rem', letterSpacing: 2 }}>{pin}</strong>
-      </p>
-      <div className="flex gap-2 flex-wrap">
-        <a className="btn btn-secondary btn-sm" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">
-          Send on WhatsApp
-        </a>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
-          Done
-        </button>
-      </div>
-    </div>
+    </AdminGuard>
   )
 }

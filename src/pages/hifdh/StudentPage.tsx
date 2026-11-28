@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { EmptyState, ErrorBanner, SuccessBanner } from '../../components/LoadingAndEmpty'
 import { useAuth } from '../../context/AuthContext'
 import {
@@ -9,9 +9,7 @@ import {
   getMemorised,
   getStudentHistory,
   reorderLines,
-  setMemorised,
   setEnrolment,
-  setNoteVisibility,
   upsertLine,
 } from '../../hifdh/api'
 import { ColourLegend, StudentSheet, TargetInput } from '../../hifdh/components'
@@ -20,7 +18,8 @@ import { Icon, PageHead, Panel, Stat } from '../../ui'
 import { buildTermView, type StudentView } from '../../hifdh/model'
 import { currentWeekNumber, isRevisionLine, isTestText, LINE_TYPE_LABELS, type LineType } from '../../hifdh/rules'
 import { useTerm } from '../../hifdh/TermContext'
-import { passedJuz, QuranMap, QuranMapEditor } from '../../hifdh/StudentExtras'
+import { passedJuz, QuranMap } from '../../hifdh/StudentExtras'
+import { overallTarget } from '../../hifdh/weekly'
 import type { TermPayload } from '../../hifdh/types'
 
 export default function StudentPage() {
@@ -62,11 +61,15 @@ export default function StudentPage() {
             {sv.student.status === 'left' && <span className="chip chip--left">Left</span>}
           </>
         }
-        sub={
+        sub={[
+          overallTarget(sv) ? `Target ${overallTarget(sv)}` : null,
           sv.partners.length > 0
             ? `Revision partner${sv.partners.length > 1 ? 's' : ''}: ${sv.partners.join(' & ')}`
-            : 'Not paired for revision yet'
-        }
+            : 'Not paired for revision yet',
+          isAdmin ? null : 'View only',
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         actions={
           <>
             <button className="btn btn-sm" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/staff/overview'))}>
@@ -82,12 +85,16 @@ export default function StudentPage() {
       {error && <ErrorBanner text={error} />}
       {msg && <SuccessBanner text={msg} />}
 
-      <div className="g-juz">
+      {isAdmin ? (
+        <div className="g-juz">
+          <Stats sv={sv} />
+          <Panel className="no-print">
+            <CurrentJuz key={`${sv.student.id}-${current}`} sv={sv} weeks={weeks} fromWeek={current} onError={setError} />
+          </Panel>
+        </div>
+      ) : (
         <Stats sv={sv} />
-        <Panel className="no-print">
-          <CurrentJuz key={`${sv.student.id}-${current}`} sv={sv} weeks={weeks} fromWeek={current} onError={setError} />
-        </Panel>
-      </div>
+      )}
 
       <Panel
         title="10-week record"
@@ -122,16 +129,22 @@ export default function StudentPage() {
         ) : (
           <>
             <p className="field-hint no-print" style={{ marginBottom: 8 }}>
-              Tap a cell to set the plan and mark the result. The cell colours itself: green done, amber part done, red not done or
-              absent, gold a suggested revision portion or a test due.
+              {isAdmin ? 'Tap a cell to set the plan and mark the result. ' : 'View only: results are added on the Weekly Record. '}
+              Green done, amber part done, red not done or absent, gold a suggested revision portion or a test due.
             </p>
-            <EntrySheet sv={sv} weeks={weeks} currentWeek={current} onOpen={(lineId, week) => setCell({ lineId, week })} />
+            <EntrySheet
+              sv={sv}
+              weeks={weeks}
+              currentWeek={current}
+              onOpen={isAdmin ? (lineId, week) => setCell({ lineId, week }) : undefined}
+            />
           </>
         )}
         <ColourLegend />
       </Panel>
 
-      <div className="grid g2 no-print" style={{ marginBottom: '1rem' }}>
+      {isAdmin && (
+        <div className="grid g2 no-print" style={{ marginBottom: '1rem' }}>
         <FillLine sv={sv} weeks={weeks.map((w) => w.week_number)} run={run} />
         <Panel title="Schedule a juz test">
           <ScheduleTest
@@ -146,16 +159,29 @@ export default function StudentPage() {
             }}
           />
           <p className="field-hint" style={{ marginTop: 8 }}>
-            A test goes into one week only and shows gold until a result is entered. It does not count towards “Expected by now”.
+            A test goes on the Juz tests line in one week only and shows gold until a result is entered. It does not count towards
+            “Expected by now”.
           </p>
         </Panel>
-      </div>
+        </div>
+      )}
 
       <StaffQuranMap key={sv.student.id} sv={sv} />
       <Notes sv={sv} run={run} />
-      {isAdmin && session && <EnrolmentSettings key={sv.student.id} sv={sv} termId={term.id} run={run} onSaved={reloadTerm} />}
-      {isAdmin && session && <LinesEditor sv={sv} termId={term.id} run={run} onSaved={reloadTerm} />}
       <History studentId={sv.student.id} currentTermId={term.id} />
+      {isAdmin && session && (
+        <details className="card setup-box no-print">
+          <summary>
+            <b>Set-up (admin)</b>
+            <span className="muted small"> · pages before term, excused absence, paid, lines</span>
+          </summary>
+          <EnrolmentSettings key={sv.student.id} sv={sv} termId={term.id} run={run} onSaved={reloadTerm} />
+          <LinesEditor sv={sv} termId={term.id} run={run} onSaved={reloadTerm} />
+          <p className="field-hint">
+            The overall target and the Quran memorisation grid are on the <Link to="/staff/admin/students">Students</Link> page (Edit).
+          </p>
+        </details>
+      )}
 
       {cell && <CellDialog sv={sv} lineId={cell.lineId} week={cell.week} onClose={closeCell} onError={setError} />}
     </div>
@@ -245,78 +271,76 @@ function FillLine({ sv, weeks, run }: { sv: StudentView; weeks: number[]; run: (
 }
 
 function Notes({ sv, run }: { sv: StudentView; run: (fn: () => Promise<void>) => Promise<void> }) {
-  const { session } = useAuth()
+  const { session, isAdmin } = useAuth()
   const { reloadTerm } = useTerm()
   const [text, setText] = useState('')
-  const [visible, setVisible] = useState(false)
+  const weekNotes = [...sv.weekNotes.entries()].sort((a, b) => b[0] - a[0])
   if (!session) return null
   return (
     <div className="card">
-      <h3 className="mt-0">Notes</h3>
-      {sv.notes.length === 0 && <p className="muted">No notes yet.</p>}
+      <h3 className="mt-0">Teacher notes</h3>
+      <p className="field-hint">The student sees every teacher note on their own Weekly Record.</p>
+      {sv.notes.length === 0 && weekNotes.length === 0 && <p className="muted">No notes yet.</p>}
       <ul className="note-list" style={{ listStyle: 'none', padding: 0 }}>
+        {weekNotes.map(([week, n]) => (
+          <li key={`w${week}`} className="note">
+            <div className="note__head">
+              <strong>Week {week}</strong>
+              <span className="muted">{n.author}</span>
+            </div>
+            <p className="note__text">{n.text}</p>
+          </li>
+        ))}
         {sv.notes.map((n) => (
           <li key={n.id} className="note">
             <div className="note__head">
               <strong>{n.author}</strong>
               <span className="muted">{new Date(n.created_at).toLocaleDateString('en-GB')}</span>
-              <span className="chip">{n.visible_to_student ? 'Student can see' : 'Teachers only'}</span>
             </div>
-            <p className="note__text">{n.text}</p>
-            <div className="flex gap-2 no-print">
-              <button
-                className="btn btn-ghost btn-sm"
-                onClick={() =>
-                  run(async () => {
-                    await setNoteVisibility(session.token, n.id, !n.visible_to_student)
-                    await reloadTerm()
-                  })
-                }
-              >
-                {n.visible_to_student ? 'Hide from student' : 'Show to student'}
-              </button>
-              <button
-                className="btn btn-ghost btn-sm"
-                onClick={() =>
-                  run(async () => {
-                    await deleteNote(session.token, n.id)
-                    await reloadTerm()
-                  })
-                }
-              >
-                Delete
-              </button>
-            </div>
+            <p className="note__text" style={{ whiteSpace: 'pre-line' }}>
+              {n.text}
+            </p>
+            {isAdmin && (
+              <div className="flex gap-2 no-print">
+                <button
+                  className="btn btn-ghost btn-sm"
+                  onClick={() =>
+                    run(async () => {
+                      await deleteNote(session.token, n.id)
+                      await reloadTerm()
+                    })
+                  }
+                >
+                  Delete
+                </button>
+              </div>
+            )}
           </li>
         ))}
       </ul>
-      <form
-        className="no-print"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void run(async () => {
-            await addNote(session.token, sv.student.id, text, visible)
-            setText('')
-            setVisible(false)
-            await reloadTerm()
-          })
-        }}
-      >
-        <div className="field">
-          <label htmlFor="note-text">Add a dated note</label>
-          <textarea id="note-text" value={text} onChange={(e) => setText(e.target.value)} required />
-        </div>
-        <label className="tick-box" style={{ marginBottom: 8 }}>
-          <input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} />
-          <span>Student can see this note</span>
-        </label>
-        <p className="field-hint">Leave it unticked to keep the note for teachers only. Shared notes show on the student’s record.</p>
-        <div>
-          <button type="submit" className="btn btn-primary btn-sm">
-            Add note
-          </button>
-        </div>
-      </form>
+      {isAdmin && (
+        <form
+          className="no-print"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void run(async () => {
+              await addNote(session.token, sv.student.id, text, true)
+              setText('')
+              await reloadTerm()
+            })
+          }}
+        >
+          <div className="field">
+            <label htmlFor="note-text">Add a dated note</label>
+            <textarea id="note-text" value={text} onChange={(e) => setText(e.target.value)} required />
+          </div>
+          <div>
+            <button type="submit" className="btn btn-primary btn-sm">
+              Add note
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   )
 }
@@ -595,12 +619,11 @@ function History({ studentId, currentTermId }: { studentId: string; currentTermI
   )
 }
 
-/** Staff: the student's Quran map, with an editor. Needs hifdh-student-view.sql. */
+/** Staff: the student's Quran map, view only (A12). The admin edits it on the Students page. */
 function StaffQuranMap({ sv }: { sv: StudentView }) {
   const { session } = useAuth()
   const [map, setMap] = useState<number[] | null>(null)
   const [missing, setMissing] = useState(false)
-  const [editing, setEditing] = useState(false)
   const passed = passedJuz(sv)
 
   useEffect(() => {
@@ -624,30 +647,12 @@ function StaffQuranMap({ sv }: { sv: StudentView }) {
       <QuranMap
         map={map}
         passed={passed}
-        extra={
-          !missing && (
-            <button type="button" className="btn btn-sm no-print" onClick={() => setEditing(true)}>
-              <Icon name="pen" /> Edit
-            </button>
-          )
-        }
         emptyHint={
           missing
-            ? 'Run supabase/hifdh-student-view.sql in Supabase to turn on the Quran map.'
-            : 'No pages marked yet. Press Edit to mark what this student has memorised; the student sees this map on their record.'
+            ? 'Run supabase/hifdh-weekly-record.sql in Supabase to turn on the Quran map.'
+            : 'No pages marked yet. The admin fills this in on the Add a Student form (or Edit on the Students page).'
         }
       />
-      {editing && session && (
-        <QuranMapEditor
-          name={sv.student.display_name}
-          initial={map}
-          onClose={() => setEditing(false)}
-          onSave={async (pages) => {
-            await setMemorised(session.token, sv.student.id, pages)
-            setMap(pages)
-          }}
-        />
-      )}
     </div>
   )
 }
