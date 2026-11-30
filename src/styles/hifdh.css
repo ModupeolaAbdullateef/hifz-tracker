@@ -1691,3 +1691,190 @@ body.rec-focus .content {
 }
 
 @media (max-width: 400px) { .st-tabs button { white-space: nowrap; font-size: 0.85rem; } }
+
+/* ============================================================
+   Student record page grid (30/11/2026, point 42)
+   ============================================================ */
+
+.rg {
+  --rg-done: #e3f1d9;
+  --rg-done-text: #2f5d17;
+  --rg-below: #fbecd6;
+  --rg-below-text: #8a5a00;
+  --rg-not: #fbe6e8;
+  --rg-not-text: #a32630;
+  --rg-pass: #ebe9fb;
+  --rg-pass-text: #3f3a9c;
+  --rg-absent: #efece6;
+  --rg-absent-text: #6b665e;
+  --rg-now: #2f80d1;
+}
+
+.rg-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin: 0 0 0.75rem;
+}
+.rg-top__main {
+  font-size: 1.25rem;
+  color: var(--muted);
+}
+.rg-top__main b {
+  color: var(--ink);
+}
+.rg-top__side {
+  color: var(--muted);
+}
+.rg-behind { color: var(--rg-below-text); }
+.rg-ontrack { color: var(--rg-done-text); }
+
+.rg-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  font-size: 0.86rem;
+}
+.rg-table th,
+.rg-table td {
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 8px 6px;
+  text-align: center;
+  vertical-align: middle;
+  min-width: 70px;
+  line-height: 1.3;
+}
+.rg-table thead th {
+  background: var(--surface-2);
+  font-weight: 600;
+}
+.rg-table thead th small {
+  display: block;
+  font-weight: 500;
+}
+.rg-wk { display: block; }
+.rg-table .rg-label {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface);
+  text-align: left;
+  font-weight: 700;
+  min-width: 140px;
+}
+.rg-table thead .rg-label {
+  background: var(--surface-2);
+  color: var(--muted);
+  z-index: 2;
+}
+.rg-label small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.rg-table tbody td {
+  max-width: 120px;
+  overflow-wrap: anywhere;
+  font-size: 0.82rem;
+}
+.rg-stack { display: block; white-space: nowrap; }
+.rg-empty { display: inline-block; min-height: 1em; }
+
+.rg-done, .rg-legend .rg-done { background: var(--rg-done); color: var(--rg-done-text); }
+.rg-below, .rg-legend .rg-below { background: var(--rg-below); color: var(--rg-below-text); }
+.rg-not, .rg-legend .rg-not { background: var(--rg-not); color: var(--rg-not-text); }
+.rg-pass, .rg-legend .rg-pass { background: var(--rg-pass); color: var(--rg-pass-text); }
+.rg-absent, .rg-legend .rg-absent { background: var(--rg-absent); color: var(--rg-absent-text); }
+
+/* One grey band down the whole week. */
+.rg-table td.rg-band {
+  background: var(--rg-absent);
+  color: var(--rg-absent-text);
+  padding: 6px 2px;
+}
+.rg-table td.rg-band span {
+  display: inline-block;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  letter-spacing: 0.08em;
+}
+.rg-table td.rg-band--off {
+  background: repeating-linear-gradient(135deg, var(--surface-2) 0 6px, #e4e9ef 6px 12px);
+}
+
+/* The current week is outlined top to bottom. */
+.rg-table th[data-current],
+.rg-table td[data-current] {
+  box-shadow: inset 3px 0 0 var(--rg-now), inset -3px 0 0 var(--rg-now);
+}
+.rg-table thead th[data-current] {
+  color: var(--rg-now);
+  box-shadow: inset 3px 0 0 var(--rg-now), inset -3px 0 0 var(--rg-now), inset 0 3px 0 var(--rg-now);
+}
+.rg-table .rg-last td[data-current],
+.rg-table td.rg-band[data-current] {
+  box-shadow: inset 3px 0 0 var(--rg-now), inset -3px 0 0 var(--rg-now), inset 0 -3px 0 var(--rg-now);
+}
+
+.rg-btn {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 1.6em;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.rg-btn:hover { background: rgba(0, 0, 0, 0.04); }
+.rg-btn:focus-visible { outline: 2px solid var(--rg-now); outline-offset: 1px; }
+
+.rg-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.75rem 0 0;
+  font-size: 0.8rem;
+}
+.rg-legend span {
+  padding: 0.2rem 0.6rem;
+  border-radius: 6px;
+}
+
+@media print {
+  .rg-table td, .rg-table th { padding: 3px; min-width: 0; font-size: 8pt; }
+  .rg-table .rg-label { position: static; }
+}
+
+/* Ended class (point 47) */
+.ended-banner {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: 8px;
+  background: var(--rg-absent, #efece6);
+  color: #4a463f;
+  font-size: 0.9rem;
+}
+
+/* Weekly Record: link to the 10-week record (point 43) and current juz in the header (T5). */
+.wk-name__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  margin-top: 0.35rem;
+  font-size: 0.85rem;
+}
+.wk-name__links .juzfield select { min-height: 32px; }
+.wk-reclink {
+  all: unset;
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.wk-reclink:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

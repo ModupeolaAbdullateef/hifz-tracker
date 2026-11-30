@@ -5,6 +5,7 @@ import type {
   AdminStudent,
   AuditEntry,
   Bootstrap,
+  ReturningCandidate,
   StudentOpenPayload,
   TermPayload,
 } from './types'
@@ -257,6 +258,32 @@ export const upsertTeacher = (
     p_active: t.active,
   })
 
+/** Points 45 and 46: the classes a teacher teaches, and admin access as a separate setting. */
+export const saveTeacher = (
+  token: string,
+  t: {
+    id: string | null
+    groupIds: number[]
+    name: string
+    initials: string
+    colour: string | null
+    studentId: string | null
+    active: boolean
+    isAdmin: boolean
+  },
+) =>
+  rpc<string>('hf_save_teacher', {
+    p_token: token,
+    p_id: t.id,
+    p_group_ids: t.groupIds,
+    p_name: t.name,
+    p_initials: t.initials,
+    p_colour: t.colour,
+    p_student_id: t.studentId,
+    p_active: t.active,
+    p_is_admin: t.isAdmin,
+  })
+
 export const deleteTeacher = (token: string, id: string) => rpc<void>('hf_delete_teacher', { p_token: token, p_id: id })
 
 export const setGroupCode = (token: string, groupId: number, code: string) =>
@@ -270,6 +297,26 @@ export const setPairs = (
   termId: number,
   pairs: { pair_number: number; members: { student_id: string; revising: string | null }[] }[],
 ) => rpc<void>('hf_set_pairs', { p_token: token, p_term_id: termId, p_pairs: pairs })
+
+// ---------- Classes, archive and returning students (hifdh-classes.sql) ----------
+
+export const addClass = (token: string, name: string, code: string | null) =>
+  rpc<number>('hf_add_class', { p_token: token, p_name: name, p_code: code })
+
+export const endClass = (token: string, groupId: number, endDate: string) =>
+  rpc<void>('hf_end_class', { p_token: token, p_group_id: groupId, p_end_date: endDate })
+
+export const reopenClass = (token: string, groupId: number) =>
+  rpc<void>('hf_reopen_class', { p_token: token, p_group_id: groupId })
+
+export const getReturningCandidates = (token: string, termId: number) =>
+  rpc<ReturningCandidate[]>('hf_returning_candidates', { p_token: token, p_term_id: termId })
+
+export const bringBackStudents = (
+  token: string,
+  termId: number,
+  students: { student_id: string; pages_before: number; juz: number | null }[],
+) => rpc<number>('hf_bring_back_students', { p_token: token, p_term_id: termId, p_students: students })
 
 // ---------- Admin: audit and import ----------
 

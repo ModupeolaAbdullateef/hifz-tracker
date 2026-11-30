@@ -15,6 +15,7 @@ import Registration from './pages/hifdh/admin/Registration'
 import Partners from './pages/hifdh/admin/Partners'
 import Terms from './pages/hifdh/admin/Terms'
 import Teachers from './pages/hifdh/admin/Teachers'
+import Archive from './pages/hifdh/admin/Archive'
 import Import from './pages/hifdh/admin/Import'
 import Export from './pages/hifdh/admin/Export'
 import Audit from './pages/hifdh/admin/Audit'
@@ -47,6 +48,7 @@ export default function App() {
           <Route path="admin/partners" element={<Partners />} />
           <Route path="admin/terms" element={<Terms />} />
           <Route path="admin/teachers" element={<Teachers />} />
+          <Route path="admin/archive" element={<Archive />} />
           <Route path="admin/import" element={<Import />} />
           <Route path="admin/export" element={<Export />} />
           <Route path="admin/audit" element={<Audit />} />

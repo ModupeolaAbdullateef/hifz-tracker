@@ -6,18 +6,20 @@ import { formatUKDate } from '../../../lib/dates'
 import { createTerm, deleteTerm, updateTerm, updateWeek } from '../../../hifdh/api'
 import { useTerm } from '../../../hifdh/TermContext'
 import ClassDays from './ClassDays'
+import ReturningStudents from './ReturningStudents'
 
 /** A2: create and run 10-week terms for each group. */
 export default function Terms() {
   const { session } = useAuth()
-  const { group, terms, term, view, selectTerm, reloadBoot, reloadTerm } = useTerm()
+  const { group, terms, term, view, readOnly, selectTerm, reloadBoot, reloadTerm } = useTerm()
   const [name, setName] = useState('')
   const [start, setStart] = useState('')
   const [copyFrom, setCopyFrom] = useState<string>('latest')
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
 
-  if (!group) return <EmptyState text="No group selected." />
+  if (!group) return <EmptyState text="No class selected." />
+  if (readOnly) return <EmptyState text={`${group.name} has ended. Reopen it on the Archive page to change its terms.`} />
 
   async function run(fn: () => Promise<void>) {
     setError(null)
@@ -163,6 +165,8 @@ export default function Terms() {
           </div>
         </div>
       )}
+
+      {term && <ReturningStudents key={term.id} term={term} />}
 
       <ClassDays group={group} />
 

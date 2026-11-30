@@ -3,6 +3,8 @@ import type { Line, LineType, Result, Week } from './rules'
 export interface Group {
   id: number
   name: string
+  /** Set when the admin has ended the class (point 47); it is then on the Archive page. */
+  ended_on?: string | null
 }
 
 export interface Term {
@@ -21,6 +23,22 @@ export interface Teacher {
   colour: string | null
   student_id: string | null
   active: boolean
+  /** The classes this teacher teaches (point 45). */
+  group_ids?: number[]
+  /** Only the admin gives admin access, as a separate setting (point 46). */
+  is_admin?: boolean
+}
+
+/** A past student who can be brought into a term (point 48). */
+export interface ReturningCandidate {
+  id: string
+  code: string
+  display_name: string
+  status: 'active' | 'left' | 'archived'
+  group_id: number
+  group_name: string
+  group_ended: boolean
+  last_term: string | null
 }
 
 export interface TermStudent {

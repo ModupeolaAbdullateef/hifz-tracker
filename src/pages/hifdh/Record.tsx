@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { EmptyState, ErrorBanner } from '../../components/LoadingAndEmpty'
 import { useAuth } from '../../context/AuthContext'
 import { formatUKDate } from '../../lib/dates'
 import { colourClass } from '../../hifdh/components'
 import type { StudentView } from '../../hifdh/model'
-import { CurrentJuz, entryColour, ScheduleTest } from '../../hifdh/StaffCells'
+import { CurrentJuz, entryColour } from '../../hifdh/StaffCells'
 import { currentWeekNumber, isRevisionLine } from '../../hifdh/rules'
 import { useTerm } from '../../hifdh/TermContext'
 import WeekScreen from '../../hifdh/WeekScreen'
-import { overallTarget, plannedPages, testThisWeek, weeklyPagesText } from '../../hifdh/weekly'
+import { testThisWeek } from '../../hifdh/weekly'
 import { Icon, PageHead } from '../../ui'
 
 type Show = 'all' | 'todo' | 'done'
@@ -21,7 +21,7 @@ type Show = 'all' | 'todo' | 'done'
  */
 export default function Record() {
   const { isAdmin } = useAuth()
-  const { view, term, group, today, initials, setInitials } = useTerm()
+  const { view, term, group, groups, today, initials, setInitials } = useTerm()
   const weeks = view?.payload.weeks ?? []
   const [params, setParams] = useSearchParams()
   const openId = params.get('s')
@@ -66,11 +66,19 @@ export default function Record() {
     <PageHead eyebrow={['Teaching', group?.name, term?.name].filter(Boolean).join(' · ')} title="Weekly Record" sub={sub} />
   )
 
+  if (!isAdmin && groups.length === 0) {
+    return (
+      <>
+        {head()}
+        <EmptyState text="You have no open classes. If your class has ended, it has been archived by the admin." />
+      </>
+    )
+  }
   if (!term) {
     return (
       <>
         {head()}
-        <EmptyState text={isAdmin ? 'No term yet. Create one under Set-up › Terms.' : 'No term has been set up for your group yet.'} />
+        <EmptyState text={isAdmin ? 'No term yet. Create one under Set-up › Terms.' : 'No term has been set up for this class yet.'} />
       </>
     )
   }
@@ -192,105 +200,36 @@ function StudentRow({ sv, week, onOpen }: { sv: StudentView; week: number; onOpe
   )
 }
 
-/** One student, one week: what the teacher fills in, with the rest under More details. */
+/**
+ * One student, one week: what the teacher fills in. No "More details"
+ * (point 43): the full 10 weeks are on the student record page.
+ */
 function StudentScreen({ sv, week, onBack, onWeek }: { sv: StudentView; week: number; onBack: () => void; onWeek: (w: number) => void }) {
-  const { isAdmin } = useAuth()
-  const { view, term, saveResult, setAbsent, saveWeekNote, initials, setInitials } = useTerm()
-  const [msg, setMsg] = useState<string | null>(null)
+  const navigate = useNavigate()
+  const { view, term, readOnly, saveResult, setAbsent, saveWeekNote } = useTerm()
   const [error, setError] = useState<string | null>(null)
   const weeks = view?.payload.weeks ?? []
   const wk = weeks.find((w) => w.week_number === week)
   if (!wk || !term) return null
-  const planned = plannedPages(sv, week)
-  const target = overallTarget(sv)
-  const weekly = weeklyPagesText(sv)
-
-  const more = (
-    <div className="wk-details">
-      <div className="formrow">
-        <div className="field">
-          <label htmlFor="wk-initials">Your initials</label>
-          <input
-            id="wk-initials"
-            className="rec-initials"
-            value={initials}
-            maxLength={4}
-            onChange={(e) => setInitials(e.target.value.toUpperCase())}
-            title="Added to each result. Change it if someone else tested."
-          />
-        </div>
-        <CurrentJuz key={`${sv.student.id}-${week}`} sv={sv} weeks={weeks} fromWeek={week} compact onError={setError} />
-      </div>
-      <dl className="wk-facts">
-        <div>
-          <dt>ID</dt>
-          <dd>{sv.student.code}</dd>
-        </div>
-        <div>
-          <dt>Planned pages this week</dt>
-          <dd>{planned ?? '—'}</dd>
-        </div>
-        {weekly && (
-          <div>
-            <dt>Usual pace</dt>
-            <dd>{weekly}</dd>
-          </div>
-        )}
-        {target && (
-          <div>
-            <dt>Overall target</dt>
-            <dd>{target}</dd>
-          </div>
-        )}
-        <div>
-          <dt>Total memorised</dt>
-          <dd>
-            {sv.totals.totalMemorised} (expected {sv.totals.expectedByNow})
-          </dd>
-        </div>
-        <div>
-          <dt>Attendance</dt>
-          <dd>{sv.totals.attendancePct === null ? '—' : `${sv.totals.attendancePct}%`}</dd>
-        </div>
-        <div>
-          <dt>Lines</dt>
-          <dd>{sv.lines.map((l) => l.label).join(' · ')}</dd>
-        </div>
-      </dl>
-      <h4>Schedule a juz test</h4>
-      <ScheduleTest
-        sv={sv}
-        weeks={weeks}
-        defaultWeek={week}
-        termId={term.id}
-        onError={setError}
-        onDone={(m) => {
-          setError(null)
-          setMsg(m)
-        }}
-      />
-      {msg && <p className="wk-saved">{msg}</p>}
-      {error && <ErrorBanner text={error} />}
-      <p>
-        <Link to={`/staff/student/${sv.student.id}`} className="linkbtn">
-          Full record{isAdmin ? '' : ' (view only)'} →
-        </Link>
-      </p>
-    </div>
-  )
 
   return (
-    <WeekScreen
-      sv={sv}
-      week={wk}
-      weeks={weeks}
-      mode="teacher"
-      onBack={onBack}
-      onWeek={onWeek}
-      onResult={(lineId, value) => saveResult(lineId, week, value)}
-      onAbsent={(on) => setAbsent(sv.student.id, week, on)}
-      onWeekNote={(text) => saveWeekNote(sv.student.id, week, text)}
-      more={more}
-    />
+    <>
+      {error && <ErrorBanner text={error} />}
+      <WeekScreen
+        sv={sv}
+        week={wk}
+        weeks={weeks}
+        mode={readOnly ? 'view' : 'teacher'}
+        onBack={onBack}
+        onWeek={onWeek}
+        onResult={(lineId, value) => saveResult(lineId, week, value)}
+        onAbsent={(on) => setAbsent(sv.student.id, week, on)}
+        onWeekNote={(text) => saveWeekNote(sv.student.id, week, text)}
+        onRecord={() => navigate(`/staff/student/${sv.student.id}`)}
+        juzField={
+          readOnly ? undefined : <CurrentJuz key={`${sv.student.id}-${week}`} sv={sv} weeks={weeks} fromWeek={week} compact onError={setError} />
+        }
+      />
+    </>
   )
 }

@@ -13,19 +13,26 @@ import {
   upsertLine,
 } from '../../hifdh/api'
 import { ColourLegend, StudentSheet, TargetInput } from '../../hifdh/components'
-import { CellDialog, CurrentJuz, EntrySheet, ScheduleTest } from '../../hifdh/StaffCells'
-import { Icon, PageHead, Panel, Stat } from '../../ui'
+import { CellDialog, CurrentJuz, ScheduleTest } from '../../hifdh/StaffCells'
+import { RecordGrid } from '../../hifdh/RecordGrid'
+import { Icon, PageHead, Panel } from '../../ui'
 import { buildTermView, type StudentView } from '../../hifdh/model'
 import { currentWeekNumber, isRevisionLine, isTestText, LINE_TYPE_LABELS, type LineType } from '../../hifdh/rules'
 import { useTerm } from '../../hifdh/TermContext'
 import { passedJuz, QuranMap } from '../../hifdh/StudentExtras'
-import { overallTarget } from '../../hifdh/weekly'
 import type { TermPayload } from '../../hifdh/types'
 
+/**
+ * The student record page (point 42, 30/11/2026): the only place the
+ * 10-week grid appears. Teachers and the admin both see it; only the admin
+ * edits the grid (A12). Teachers keep the Current juz field (T5) and can
+ * schedule a juz test (T4) here, since "More details" has gone from the
+ * Weekly Record (point 43).
+ */
 export default function StudentPage() {
   const { studentId } = useParams<{ studentId: string }>()
   const { session, isAdmin } = useAuth()
-  const { view, today, saveTargets, reloadTerm, term, group } = useTerm()
+  const { view, today, saveTargets, reloadTerm, term, group, readOnly } = useTerm()
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
@@ -39,6 +46,8 @@ export default function StudentPage() {
 
   const weeks = view.payload.weeks
   const current = currentWeekNumber(weeks, today)
+  const canEdit = isAdmin && !readOnly
+  const t = sv.totals
 
   async function run(fn: () => Promise<void>) {
     setError(null)
@@ -62,11 +71,10 @@ export default function StudentPage() {
           </>
         }
         sub={[
-          overallTarget(sv) ? `Target ${overallTarget(sv)}` : null,
           sv.partners.length > 0
             ? `Revision partner${sv.partners.length > 1 ? 's' : ''}: ${sv.partners.join(' & ')}`
             : 'Not paired for revision yet',
-          isAdmin ? null : 'View only',
+          canEdit ? null : 'View only',
         ]
           .filter(Boolean)
           .join(' · ')}
@@ -85,37 +93,32 @@ export default function StudentPage() {
       {error && <ErrorBanner text={error} />}
       {msg && <SuccessBanner text={msg} />}
 
-      {isAdmin ? (
-        <div className="g-juz">
-          <Stats sv={sv} />
-          <Panel className="no-print">
-            <CurrentJuz key={`${sv.student.id}-${current}`} sv={sv} weeks={weeks} fromWeek={current} onError={setError} />
-          </Panel>
-        </div>
-      ) : (
-        <Stats sv={sv} />
+      {!readOnly && (
+        <Panel className="no-print">
+          <CurrentJuz key={`${sv.student.id}-${current}`} sv={sv} weeks={weeks} fromWeek={current} onError={setError} />
+        </Panel>
       )}
 
       <Panel
         title="10-week record"
         extra={
-          isAdmin && (
+          canEdit && (
             <div className="viewtoggle no-print" role="group" aria-label="Rows shown">
               <button type="button" aria-pressed={!allRows} onClick={() => setAllRows(false)}>
-                One row per item
+                Record
               </button>
               <button type="button" aria-pressed={allRows} onClick={() => setAllRows(true)}>
-                All rows
+                All rows (set-up)
               </button>
             </div>
           )
         }
       >
-        {allRows ? (
+        {allRows && canEdit ? (
           <>
             <p className="field-hint no-print" style={{ marginBottom: 8 }}>
-              Every row the rules use: Planned pages, the gold “Revise this week” suggestion and the “… done” rows. Type a plan straight
-              into a cell.
+              Every row the rules use: Juz, Planned pages, the gold “Revise this week” suggestion and the “… done” rows. Type a plan
+              straight into a cell.
             </p>
             <StudentSheet
               sv={sv}
@@ -125,51 +128,52 @@ export default function StudentPage() {
               onPlan={(lineId, week, text) => run(() => saveTargets(lineId, 'plan', [{ week, text }]))}
               onOverride={(lineId, week, text) => run(() => saveTargets(lineId, 'override', [{ week, text }]))}
             />
+            <ColourLegend />
           </>
         ) : (
           <>
-            <p className="field-hint no-print" style={{ marginBottom: 8 }}>
-              {isAdmin ? 'Tap a cell to set the plan and mark the result. ' : 'View only: results are added on the Weekly Record. '}
-              Green done, amber part done, red not done or absent, gold a suggested revision portion or a test due.
-            </p>
-            <EntrySheet
+            <RecordGrid
               sv={sv}
               weeks={weeks}
               currentWeek={current}
-              onOpen={isAdmin ? (lineId, week) => setCell({ lineId, week }) : undefined}
+              onOpen={canEdit ? (lineId, week) => setCell({ lineId, week }) : undefined}
             />
+            <p className="field-hint" style={{ marginTop: 8 }}>
+              Total memorised {t.totalMemorised} · expected by now {t.expectedByNow} · projected {t.totalProjected} · attendance{' '}
+              {t.attendancePct === null ? '—' : `${t.attendancePct}%`} ({t.weeksAbsent} week{t.weeksAbsent === 1 ? '' : 's'} absent)
+              {canEdit ? '. Tap a cell to set the plan and mark the result.' : ''}
+            </p>
           </>
         )}
-        <ColourLegend />
       </Panel>
 
-      {isAdmin && (
+      {!readOnly && (
         <div className="grid g2 no-print" style={{ marginBottom: '1rem' }}>
-        <FillLine sv={sv} weeks={weeks.map((w) => w.week_number)} run={run} />
-        <Panel title="Schedule a juz test">
-          <ScheduleTest
-            sv={sv}
-            weeks={weeks}
-            defaultWeek={current}
-            termId={term.id}
-            onError={setError}
-            onDone={(m) => {
-              setError(null)
-              setMsg(m)
-            }}
-          />
-          <p className="field-hint" style={{ marginTop: 8 }}>
-            A test goes on the Juz tests line in one week only and shows gold until a result is entered. It does not count towards
-            “Expected by now”.
-          </p>
-        </Panel>
+          {canEdit && <FillLine sv={sv} weeks={weeks.map((w) => w.week_number)} run={run} />}
+          <Panel title="Schedule a juz test">
+            <ScheduleTest
+              sv={sv}
+              weeks={weeks}
+              defaultWeek={current}
+              termId={term.id}
+              onError={setError}
+              onDone={(m) => {
+                setError(null)
+                setMsg(m)
+              }}
+            />
+            <p className="field-hint" style={{ marginTop: 8 }}>
+              A test goes on the Juz tests line in one week only and shows amber (“due”) until a result is entered. It does not count
+              towards “Expected by now”.
+            </p>
+          </Panel>
         </div>
       )}
 
       <StaffQuranMap key={sv.student.id} sv={sv} />
       <Notes sv={sv} run={run} />
       <History studentId={sv.student.id} currentTermId={term.id} />
-      {isAdmin && session && (
+      {canEdit && session && (
         <details className="card setup-box no-print">
           <summary>
             <b>Set-up (admin)</b>
@@ -184,24 +188,6 @@ export default function StudentPage() {
       )}
 
       {cell && <CellDialog sv={sv} lineId={cell.lineId} week={cell.week} onClose={closeCell} onError={setError} />}
-    </div>
-  )
-}
-
-function Stats({ sv }: { sv: StudentView }) {
-  const t = sv.totals
-  return (
-    <div className="stats stats--tight">
-      <Stat value={t.totalMemorised} label="Total memorised" />
-      <Stat value={t.expectedByNow} label="Expected by now" />
-      <Stat value={t.totalProjected} label="Total projected" />
-      <Stat value={t.status ?? '—'} label="Status" tone={t.status === 'Behind' ? 'crit' : t.status ? 'good' : undefined} />
-      <Stat
-        value={t.attendancePct === null ? '—' : `${t.attendancePct}%`}
-        label="Attendance"
-        tone={t.attendanceLow ? 'crit' : undefined}
-        note={`${t.weeksAbsent} week${t.weeksAbsent === 1 ? '' : 's'} absent`}
-      />
     </div>
   )
 }
@@ -271,8 +257,9 @@ function FillLine({ sv, weeks, run }: { sv: StudentView; weeks: number[]; run: (
 }
 
 function Notes({ sv, run }: { sv: StudentView; run: (fn: () => Promise<void>) => Promise<void> }) {
-  const { session, isAdmin } = useAuth()
-  const { reloadTerm } = useTerm()
+  const { session, isAdmin: admin } = useAuth()
+  const { reloadTerm, readOnly } = useTerm()
+  const isAdmin = admin && !readOnly
   const [text, setText] = useState('')
   const weekNotes = [...sv.weekNotes.entries()].sort((a, b) => b[0] - a[0])
   if (!session) return null
@@ -609,7 +596,7 @@ function History({ studentId, currentTermId }: { studentId: string; currentTermI
               <h4>
                 {p.term.name} · {s.totals.totalMemorised} pages memorised · attendance {s.totals.attendancePct ?? '—'}%
               </h4>
-              <StudentSheet sv={s} weeks={p.weeks} currentWeek={0} />
+              <RecordGrid sv={s} weeks={p.weeks} currentWeek={0} />
             </div>
           )
         })

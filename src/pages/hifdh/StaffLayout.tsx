@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, matchPath, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ErrorBanner, LoadingState } from '../../components/LoadingAndEmpty'
 import { useAuth } from '../../context/AuthContext'
+import { formatUKDate } from '../../lib/dates'
 import { RevisionPortionList, SyncBadge } from '../../hifdh/components'
 import { TermProvider, useTerm } from '../../hifdh/TermContext'
 import { BrandTile, Dialog, Icon, initialsOf, PageHead, type IconName } from '../../ui'
@@ -63,8 +64,14 @@ const NAV: NavSection[] = [
     title: 'Set-up',
     adminOnly: true,
     items: [
-      { to: '/staff/admin/terms', label: 'Terms', icon: 'cal', sub: '10-week terms and their class dates.' },
-      { to: '/staff/admin/teachers', label: 'Teachers', icon: 'grad', sub: 'Teachers, their initials and their group.' },
+      { to: '/staff/admin/terms', label: 'Terms', icon: 'cal', sub: '10-week terms, their class dates and returning students.' },
+      { to: '/staff/admin/teachers', label: 'Teachers', icon: 'grad', sub: 'Teachers, their initials and the classes they teach.' },
+      {
+        to: '/staff/admin/archive',
+        label: 'Archive',
+        icon: 'layers',
+        sub: 'End a class when it finishes, view or export ended classes, reopen one, or add a new class.',
+      },
       { to: '/staff/admin/codes', label: 'Codes', icon: 'key', sub: 'The login codes for each group and for admin.' },
       { to: '/staff/admin/tips', label: 'Tips', icon: 'star', sub: 'Tips and announcements shown on the public pages.' },
       { to: '/staff/admin/docs', label: 'Docs', icon: 'book', sub: 'Documents on the Useful Docs page.' },
@@ -95,7 +102,7 @@ function readNavMin(): boolean {
 
 function Shell() {
   const { session, isAdmin, logout } = useAuth()
-  const { groups, group, terms, term, selectGroup, selectTerm, loading, error, initials } = useTerm()
+  const { groups, group, terms, term, selectGroup, selectTerm, loading, error, initials, readOnly } = useTerm()
   const navigate = useNavigate()
   const location = useLocation()
   const [moreOpen, setMoreOpen] = useState(false)
@@ -181,11 +188,13 @@ function Shell() {
           <Link to="/staff" className="mobile-brand" aria-label="Hifdh Portal">
             <BrandTile size={30} />
           </Link>
-          {isAdmin && groups.length > 1 ? (
-            <select aria-label="Group" value={group?.id ?? ''} onChange={(e) => selectGroup(Number(e.target.value))}>
+          {/* Point 45: a teacher with more than one class picks which one to enter; the list has only their classes. */}
+          {groups.length > 1 ? (
+            <select aria-label="Class" value={group?.id ?? ''} onChange={(e) => selectGroup(Number(e.target.value))}>
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.name}
+                  {g.ended_on ? ' (archived)' : ''}
                 </option>
               ))}
             </select>
@@ -228,6 +237,12 @@ function Shell() {
               title={current.label}
               sub={current.sub}
             />
+          )}
+          {readOnly && group?.ended_on && (
+            <p className="ended-banner no-print" role="status">
+              <b>{group.name}</b> ended on {formatUKDate(group.ended_on)}. Its records are read-only; you can view, print and export
+              them. To make changes, reopen it on the <Link to="/staff/admin/archive">Archive</Link> page.
+            </p>
           )}
           {error && <ErrorBanner text={error} />}
           {loading ? <LoadingState /> : <Outlet />}

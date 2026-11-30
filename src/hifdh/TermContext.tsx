@@ -13,6 +13,8 @@ interface TermContextValue {
   terms: Term[]
   term: Term | null
   view: TermView | null
+  /** The selected class has ended (point 47): its records are read-only. */
+  readOnly: boolean
   today: string
   loading: boolean
   error: string | null
@@ -174,6 +176,7 @@ export function TermProvider({ children }: { children: ReactNode }) {
     terms,
     term,
     view,
+    readOnly: !!group?.ended_on,
     today,
     loading: loading && !payload,
     error,

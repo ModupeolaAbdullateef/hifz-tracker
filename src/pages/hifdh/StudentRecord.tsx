@@ -4,7 +4,8 @@ import { PublicTop } from '../../components/PublicLayout'
 import { ErrorBanner, LoadingState } from '../../components/LoadingAndEmpty'
 import { formatUKDate, todayLondonISO } from '../../lib/dates'
 import { friendlySqlError, studentOpen, studentRevision } from '../../hifdh/api'
-import { ColourLegend, RevisionPortionList, StudentSheet } from '../../hifdh/components'
+import { RevisionPortionList } from '../../hifdh/components'
+import { RecordGrid } from '../../hifdh/RecordGrid'
 import { buildTermView, type StudentView } from '../../hifdh/model'
 import { currentWeekNumber, isRevisionLine, type Week } from '../../hifdh/rules'
 import type { StudentOpenPayload, TermPayload } from '../../hifdh/types'
@@ -195,7 +196,18 @@ function RecordView({
             <p style={{ margin: 0 }}>You have not been added to a term yet. Your record will appear here once your teacher sets it up.</p>
           </Panel>
         ) : tab === 'week' ? (
-          <WeeklyTab sv={current.sv} payload={current.payload} link={link} pin={pin} today={today} onReload={onReload} />
+          <WeeklyTab
+            sv={current.sv}
+            payload={current.payload}
+            link={link}
+            pin={pin}
+            today={today}
+            onReload={onReload}
+            onRecord={() => {
+              setTab('progress')
+              window.scrollTo(0, 0)
+            }}
+          />
         ) : tab === 'progress' ? (
           <ProgressTab data={data} views={views} today={today} />
         ) : (
@@ -214,6 +226,7 @@ function WeeklyTab({
   pin,
   today,
   onReload,
+  onRecord,
 }: {
   sv: StudentView
   payload: TermPayload
@@ -221,6 +234,8 @@ function WeeklyTab({
   pin: string
   today: string
   onReload: () => Promise<void>
+  /** Point 43: the full 10 weeks are on My progress, not under "More details". */
+  onRecord: () => void
 }) {
   const weeks = payload.weeks
   const [weekNo, setWeekNo] = useState(() => focusWeek(weeks, today)?.week_number ?? 1)
@@ -242,15 +257,7 @@ function WeeklyTab({
         }
         await onReload()
       }}
-      more={
-        <div className="stack">
-          <StudentNotes sv={sv} weeks={weeks} />
-          <Panel title="My 10 weeks">
-            <StudentSheet sv={sv} weeks={weeks} currentWeek={currentWeekNumber(weeks, today)} />
-            <ColourLegend />
-          </Panel>
-        </div>
-      }
+      onRecord={onRecord}
     />
   )
 }
@@ -311,7 +318,11 @@ function ProgressTab({
         </div>
       )}
 
-      <div className="stats">
+      <Panel title={`${payload.term.name}: all 10 weeks`}>
+        <RecordGrid sv={sv} weeks={weeks} currentWeek={termIdx === 0 ? currentWeekNumber(weeks, today) : 0} />
+      </Panel>
+
+      <div className="stats" style={{ marginTop: '1rem' }}>
         <Stat value={t.totalMemorised} label="Total memorised (pages)" />
         <Stat value={t.expectedByNow} label="Expected by now" />
         <Stat value={t.status ?? '—'} label="Status" tone={t.status === 'Behind' ? 'crit' : t.status ? 'good' : undefined} />
@@ -360,10 +371,7 @@ function ProgressTab({
         </div>
       </div>
 
-      <Panel title={`${payload.term.name}: all 10 weeks`}>
-        <StudentSheet sv={sv} weeks={weeks} currentWeek={currentWeekNumber(weeks, today)} />
-        <ColourLegend />
-      </Panel>
+      <StudentNotes sv={sv} weeks={weeks} />
     </>
   )
 }

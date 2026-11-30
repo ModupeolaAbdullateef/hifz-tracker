@@ -1,10 +1,9 @@
-import { Fragment, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { EmptyState } from '../../components/LoadingAndEmpty'
 import { formatUKDate } from '../../lib/dates'
-import { AttendanceText, ColourLegend, colourClass, doneText, StatusText } from '../../hifdh/components'
-import { doneRowLabel, type StudentView } from '../../hifdh/model'
-import { currentWeekNumber, isRevisionLine, type CellColour, type Week } from '../../hifdh/rules'
+import { AttendanceText, ColourLegend, colourClass, StatusText } from '../../hifdh/components'
+import type { StudentView } from '../../hifdh/model'
+import { currentWeekNumber, type CellColour } from '../../hifdh/rules'
 import { useTerm } from '../../hifdh/TermContext'
 import { Icon, PageHead, Stat } from '../../ui'
 
@@ -34,7 +33,7 @@ function weekSummaryText(sv: StudentView, week: number): string {
 
 export default function Overview() {
   const { view, term, today, group } = useTerm()
-  const [open, setOpen] = useState<Set<string>>(new Set())
+  const navigate = useNavigate()
 
   if (!term || !view) return <EmptyState text="No term selected." />
   if (view.students.length === 0) return <EmptyState text="No students in this term yet." />
@@ -44,29 +43,17 @@ export default function Overview() {
   const active = view.students.filter((s) => s.student.status !== 'left')
   const atts = active.map((s) => s.totals.attendancePct).filter((x): x is number => x !== null)
   const avgAtt = atts.length ? Math.round(atts.reduce((a, b) => a + b, 0) / atts.length) : null
-  const toggle = (id: string) =>
-    setOpen((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
 
   return (
     <div className="ov-print">
       <PageHead
         eyebrow={['Teaching', group?.name, term.name].filter(Boolean).join(' · ')}
         title="Overview"
-        sub={`Week ${current} of ${weeks.length}. Tap a name to see their lines; teachers are shown in green.`}
+        sub={`Week ${current} of ${weeks.length}. Tap a name to open their Weekly Record for this week; teachers are shown in green.`}
         actions={
-          <>
-            <button className="btn btn-sm" onClick={() => setOpen(open.size ? new Set() : new Set(view.students.map((s) => s.student.id)))}>
-              {open.size ? 'Collapse all' : 'Expand all'}
-            </button>
-            <button className="btn btn-primary btn-sm" onClick={() => window.print()}>
-              <Icon name="print" /> Print (one page)
-            </button>
-          </>
+          <button className="btn btn-primary btn-sm" onClick={() => window.print()}>
+            <Icon name="print" /> Print (one page)
+          </button>
         }
       />
       <div className="stats no-print">
@@ -100,13 +87,9 @@ export default function Overview() {
           </thead>
           <tbody>
             {view.students.map((sv) => (
-              <Fragment key={sv.student.id}>
-                <tr className={sv.student.status === 'left' ? 'ov-left' : ''}>
+                <tr key={sv.student.id} className={sv.student.status === 'left' ? 'ov-left' : ''}>
                   <td className="ov-name">
-                    <button type="button" onClick={() => toggle(sv.student.id)} aria-expanded={open.has(sv.student.id)}>
-                      <span className="no-print" aria-hidden="true">
-                        {open.has(sv.student.id) ? '▾ ' : '▸ '}
-                      </span>
+                    <button type="button" onClick={() => navigate(`/staff?s=${sv.student.id}&w=${current}`)}>
                       <span className={sv.student.is_teacher ? 'teacher-name' : ''}>{sv.student.display_name}</span>
                     </button>
                     {sv.student.status === 'left' && <span className="chip chip--left">left</span>}
@@ -131,8 +114,6 @@ export default function Overview() {
                     <AttendanceText pct={sv.totals.attendancePct} low={sv.totals.attendanceLow} />
                   </td>
                 </tr>
-                {open.has(sv.student.id) && <ExpandedLines sv={sv} weeks={weeks} />}
-              </Fragment>
             ))}
           </tbody>
         </table>
@@ -141,62 +122,5 @@ export default function Overview() {
         <ColourLegend />
       </div>
     </div>
-  )
-}
-
-function ExpandedLines({ sv, weeks }: { sv: StudentView; weeks: Week[] }) {
-  const extra = 6
-  return (
-    <>
-      <tr className="ov-line">
-        <td className="ov-name">Juz</td>
-        {weeks.map((w) => (
-          <td key={w.week_number}>{sv.juz.get(w.week_number) ?? ''}</td>
-        ))}
-        <td colSpan={extra}>
-          <Link to={`/staff/student/${sv.student.id}`}>Full record →</Link>
-        </td>
-      </tr>
-      {sv.lines
-        .filter((l) => l.type !== 'juz')
-        .map((line) => {
-          const cells = sv.cells.get(line.id) ?? []
-          return (
-            <Fragment key={line.id}>
-              <tr className="ov-line">
-                <td className="ov-name">{line.label}</td>
-                {cells.map((c) => (
-                  <td key={c.week} className={c.cancelled ? 'cancelled' : colourClass(c.targetColour)}>
-                    {c.cancelled ? '' : c.target ?? ''}
-                  </td>
-                ))}
-                <td colSpan={extra} />
-              </tr>
-              {isRevisionLine(line) && (
-                <tr className="ov-line">
-                  <td className="ov-name">Revise this week</td>
-                  {cells.map((c) => (
-                    <td key={c.week} className={c.cancelled || c.overridden ? '' : 'c-gold'}>
-                      {c.cancelled ? '' : c.target ?? ''}
-                    </td>
-                  ))}
-                  <td colSpan={extra} />
-                </tr>
-              )}
-              {line.has_done && (
-                <tr className="ov-line">
-                  <td className="ov-name">{doneRowLabel(line)}</td>
-                  {cells.map((c) => (
-                    <td key={c.week} className={c.cancelled ? 'cancelled' : colourClass(c.colour)}>
-                      {c.cancelled ? '' : doneText(c)}
-                    </td>
-                  ))}
-                  <td colSpan={extra} />
-                </tr>
-              )}
-            </Fragment>
-          )
-        })}
-    </>
   )
 }

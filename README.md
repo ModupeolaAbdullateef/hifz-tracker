@@ -14,8 +14,8 @@ hosted on GitHub Pages via GitHub Actions. The specification is
 
 | Role | How they log in | What they see |
 | --- | --- | --- |
-| Admin | Admin code, then pick or type their name and initials | Both groups, every page |
-| Teacher | Their group's code (Brothers or Sisters), then pick their name | Their own group only |
+| Admin | Admin code, then pick their name (only teachers given admin access are listed) or type it | Every class, every page, and ended classes on the Archive page |
+| Teacher | Their class code (e.g. Brothers or Sisters), then pick their name | Only the open classes they teach; with more than one, they pick the class at the top |
 | Student | Student login (ID or name + 4-digit PIN), or their personal link | Their Weekly Record (where they write their revision), My progress and Reminders |
 
 Staff stay logged in on a device for 12 hours.
@@ -30,15 +30,19 @@ Staff stay logged in on a device for 12 hours.
   Absent in one tap. Your initials go on each
   result automatically; change them in the Initials box if someone else tested.
   Results save straight away and, with no signal, are queued and sent when
-  you're back online (the “waiting to sync” badge shows how many).
+  you're back online (the “waiting to sync” badge shows how many). Change the
+  student's **Current juz** under their name; **10-week record** opens the
+  student record page (there is no “More details”).
 - **Overview** (desktop): one row per student with weeks 1–10, Total memorised, Expected
   by now, Total projected, Status, Weeks absent and Attendance. Tap a name to
-  see their lines. **Print** gives a one-page copy with name lines only.
+  open their Weekly Record for this week. **Print** gives a one-page copy with name lines only.
 - **This week**: Behind, Absent, Revision not done, Juz tests due, Test results.
-- **Student page**: type targets for each week, fill a whole line at once,
-  type over the gold “Revise this week” suggestion (or reset it), and add
-  dated notes. Enter a juz only in the week it changes. Write “Juz 29 Test”
-  in a week to schedule a test, then mark Pass, Fail or Redo.
+- **Student record page**: the only place the 10-week grid appears. Current
+  juz, target and progress at the top; one row each for New Hifdh, Juz test,
+  5 previous pages and Revision (suggested, and done by student); an absent
+  week is one grey band; five colours. Teachers can change the current juz
+  and schedule a juz test here; only the admin edits the grid (tap a cell, or
+  “All rows (set-up)” for plans and the “Revise this week” suggestion).
 - **Reminders**: each student's targets for the week, ready to send on WhatsApp.
 
 ## For the admin
@@ -53,7 +57,15 @@ Staff stay logged in on a device for 12 hours.
   permanently delete a student's data (UK GDPR).
 - **Registration**: who's registered this term and who has paid.
 - **Partners**: pairs or threes; duplicates are shown in red; printable cards.
-- **Teachers**, **Codes**, **Audit** (every change, with undo), **Export**
+- **Teachers**: tick the class or classes each teacher teaches. New teachers
+  get teacher access only; admin access is a separate tick box. The list shows
+  the teachers of the class selected at the top.
+- **Archive**: end a class (with its end date) so only the admin can open it,
+  read-only, with print and export; reopen it, or add a new class.
+- **Terms › Returning students**: bring back students from an ended class or
+  marked left, with their original ID, history, current juz, total pages
+  memorised and revision plan.
+- **Codes**, **Audit** (every change, with undo), **Export**
   (Excel, or PDF via Print), plus Tips, Docs and Enquiries.
 
 ## The rules
@@ -78,8 +90,10 @@ dialogs, icons) live in `src/ui`.
    group for the home page) and `supabase/hifdh-weekly-record.sql` (the
    27/11/2026 review: Tajweed lines, juz tests on the Juz tests line, students
    writing their own revision, week notes, overall targets, Student login and
-   the Quran map; it includes `hifdh-student-view.sql`). All are safe to run
-   again.
+   the Quran map; it includes `hifdh-student-view.sql`), then
+   `supabase/hifdh-classes.sql` (the 30/11/2026 stories: teachers allocated to
+   one or more classes, admin access as a separate setting, End class and the
+   Archive, returning students). All are safe to run again.
 2. If this is a brand-new database, set the first codes once (see the bottom
    of `setup.sql`). Both groups start with the existing teacher code; give each
    group its own on the **Codes** page.

@@ -56,7 +56,7 @@ export default function Login() {
           <BrandTile size={56} />
           <div>
             <h1>Hifdh Portal</h1>
-            <div className="sub">Staff login · Brothers, Sisters and admin</div>
+            <div className="sub">Staff login · teachers and admin</div>
           </div>
         </Link>
         {!start ? (
@@ -73,7 +73,7 @@ export default function Login() {
                 autoComplete="current-password"
                 autoFocus
               />
-              <p className="field-hint">The Brothers or Sisters teacher code, or the admin code.</p>
+              <p className="field-hint">Your class code (e.g. Brothers or Sisters), or the admin code.</p>
             </div>
             {error && <ErrorBanner text={error} />}
             <button type="submit" className="btn btn-primary btn-block" disabled={busy}>

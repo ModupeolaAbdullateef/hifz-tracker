@@ -5,7 +5,11 @@
  * Teachers and students see the same screen (point 40):
  * - teacher: fills in New Hifdh, previous pages, Tajweed, any juz test,
  *   Absent and the teacher's note; reads the student's revision;
- * - student: writes their revision only; everything else is read only.
+ * - student: writes their revision only; everything else is read only;
+ * - view: everything read only (the admin looking at an ended class).
+ *
+ * Point 43 (30/11/2026): no "More details". The screen ends with Teacher
+ * notes; the full 10 weeks are on the student record page (onRecord).
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import { formatUKDate } from '../lib/dates'
@@ -26,7 +30,7 @@ import {
   testThisWeek,
 } from './weekly'
 
-export type WeekMode = 'teacher' | 'student'
+export type WeekMode = 'teacher' | 'student' | 'view'
 
 export interface WeekScreenProps {
   sv: StudentView
@@ -41,8 +45,10 @@ export interface WeekScreenProps {
   onAbsent?: (absent: boolean) => Promise<void>
   onWeekNote?: (text: string) => Promise<void>
   onRevision?: (lineId: string, text: string) => Promise<void>
-  /** What "More details" opens. */
-  more?: ReactNode
+  /** Opens the student record page with the full 10 weeks (point 43). */
+  onRecord?: () => void
+  /** Teachers: the Current juz field (T5). */
+  juzField?: ReactNode
 }
 
 /** First part of a label: "New Hifdh - Juz 29 · 2 pages a week" -> "New Hifdh". */
@@ -51,9 +57,8 @@ function shortLabel(label: string): string {
 }
 
 export default function WeekScreen(props: WeekScreenProps) {
-  const { sv, week, weeks, mode, onBack, onWeek, more } = props
+  const { sv, week, weeks, mode, onBack, onWeek, onRecord, juzField } = props
   const [error, setError] = useState<string | null>(null)
-  const [showMore, setShowMore] = useState(false)
   const teacher = mode === 'teacher'
   const w = week.week_number
   const absent = sv.absentWeeks.has(w)
@@ -137,6 +142,16 @@ export default function WeekScreen(props: WeekScreenProps) {
               ? 'Partner: not paired yet'
               : `${sv.partners.length > 1 ? 'Partners' : 'Partner'}: ${sv.partners.join(' & ')}`}
           </div>
+          {(juzField || onRecord) && (
+            <div className="wk-name__links">
+              {juzField}
+              {onRecord && (
+                <button type="button" className="wk-reclink" onClick={onRecord}>
+                  10-week record
+                </button>
+              )}
+            </div>
+          )}
         </div>
         {teacher ? (
           <button
@@ -165,7 +180,11 @@ export default function WeekScreen(props: WeekScreenProps) {
         <p className="wk-msg">No class this week.</p>
       ) : absent ? (
         <p className="wk-msg">
-          {teacher ? 'Marked absent: every item this week is recorded as Absent. Tap Absent again to undo.' : 'You were marked absent this week.'}
+          {teacher
+            ? 'Marked absent: every item this week is recorded as Absent. Tap Absent again to undo.'
+            : mode === 'student'
+              ? 'You were marked absent this week.'
+              : 'Marked absent this week.'}
         </p>
       ) : (
         <>
@@ -266,7 +285,7 @@ export default function WeekScreen(props: WeekScreenProps) {
               <small>{note.author}</small>
             </div>
           ) : (
-            <p className="wk-empty">No note from your teacher this week.</p>
+            <p className="wk-empty">{mode === 'student' ? 'No note from your teacher this week.' : 'No note this week.'}</p>
           )}
         </Section>
       )}
@@ -277,14 +296,6 @@ export default function WeekScreen(props: WeekScreenProps) {
         </p>
       )}
 
-      {more && (
-        <div className="wk-more">
-          <button type="button" className="wk-more__btn" aria-expanded={showMore} onClick={() => setShowMore((v) => !v)}>
-            <Icon name="chevron" className={`ico ${showMore ? 'rot' : ''}`} /> More details
-          </button>
-          {showMore && <div className="wk-more__body">{more}</div>}
-        </div>
-      )}
     </div>
   )
 }
@@ -539,7 +550,7 @@ function RevisionSection({
           <p>{written}</p>
         </div>
       ) : (
-        <p className="wk-empty">{mode === 'teacher' ? 'The student has not written their revision yet.' : 'Not written yet.'}</p>
+        <p className="wk-empty">{mode === 'student' ? 'Not written yet.' : 'The student has not written their revision yet.'}</p>
       )}
       {marked && (
         <p className="wk-initials">
