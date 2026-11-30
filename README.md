@@ -65,7 +65,7 @@ Staff stay logged in on a device for 12 hours.
 - **Terms › Returning students**: bring back students from an ended class or
   marked left, with their original ID, history, current juz, total pages
   memorised and revision plan.
-- **Codes**, **Audit** (every change, with undo), **Export**
+- **Codes** (type the admin code again to see and change every login code), **Audit** (every change, with undo), **Export**
   (Excel, or PDF via Print), plus Tips, Docs and Enquiries.
 
 ## The rules
@@ -93,7 +93,9 @@ dialogs, icons) live in `src/ui`.
    the Quran map; it includes `hifdh-student-view.sql`), then
    `supabase/hifdh-classes.sql` (the 30/11/2026 stories: teachers allocated to
    one or more classes, admin access as a separate setting, End class and the
-   Archive, returning students). All are safe to run again.
+   Archive, returning students), then `supabase/hifdh-codes.sql` (the admin
+   can see the login codes after typing the admin code again). All are safe
+   to run again.
 2. If this is a brand-new database, set the first codes once (see the bottom
    of `setup.sql`). Both groups start with the existing teacher code; give each
    group its own on the **Codes** page.

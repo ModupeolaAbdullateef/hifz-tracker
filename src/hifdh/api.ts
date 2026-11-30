@@ -290,7 +290,16 @@ export const setGroupCode = (token: string, groupId: number, code: string) =>
   rpc<void>('hf_set_group_code', { p_token: token, p_group_id: groupId, p_code: code })
 
 export const setAdminCode = (token: string, code: string) =>
-  rpc<void>('set_codes', { p_token: token, p_new_teacher_code: null, p_new_admin_code: code })
+  rpc<void>('hf_set_admin_code', { p_token: token, p_code: code })
+
+export interface RevealedCodes {
+  admin: string | null
+  groups: { group_id: number; name: string; ended_on: string | null; has_code: boolean; code: string | null; updated_at: string | null }[]
+}
+
+/** The admin types their code again to see the login codes (hifdh-codes.sql). */
+export const revealCodes = (token: string, adminCode: string) =>
+  rpc<RevealedCodes>('hf_reveal_codes', { p_token: token, p_admin_code: adminCode })
 
 export const setPairs = (
   token: string,
