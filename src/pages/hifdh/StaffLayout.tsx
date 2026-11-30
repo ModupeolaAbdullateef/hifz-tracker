@@ -20,6 +20,8 @@ export default function StaffLayout() {
 
 interface NavItem {
   to: string
+  /** Shown to the admin only, inside a section teachers can see. */
+  adminOnly?: boolean
   label: string
   icon: IconName
   /** Short label for the phone bottom bar. */
@@ -44,7 +46,7 @@ const NAV: NavSection[] = [
     adminOnly: false,
     items: [
       { to: '/staff', label: 'Weekly Record', short: 'Weekly Record', icon: 'pen', end: true, ownHead: true },
-      { to: '/staff/week', label: 'This week issues', short: 'This week issues', icon: 'flag', ownHead: true },
+      { to: '/staff/week', label: 'This week issues', short: 'This week issues', icon: 'flag', ownHead: true, adminOnly: true },
       { to: '/staff/overview', label: 'Overview', icon: 'grid', ownHead: true },
       { to: '/staff/reminders', label: 'Reminders', icon: 'chat', ownHead: true },
     ],
@@ -130,7 +132,11 @@ function Shell() {
     navigate('/staff/login')
   }
 
-  const sections = NAV.filter((s) => isAdmin || !s.adminOnly)
+  // This week issues is for the admin only (stakeholder, 30/11/2026).
+  const sections = NAV.filter((s) => isAdmin || !s.adminOnly).map((s) => ({
+    ...s,
+    items: s.items.filter((i) => isAdmin || !i.adminOnly),
+  }))
   const current = ALL_ITEMS.find((i) => matchPath({ path: i.to, end: true }, location.pathname))
   const wide = location.pathname === '/staff/overview' || location.pathname.startsWith('/staff/student/')
 

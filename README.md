@@ -36,7 +36,7 @@ Staff stay logged in on a device for 12 hours.
 - **Overview** (desktop): one row per student with weeks 1–10, Total memorised, Expected
   by now, Total projected, Status, Weeks absent and Attendance. Tap a name to
   open their Weekly Record for this week. **Print** gives a one-page copy with name lines only.
-- **This week**: Behind, Absent, Revision not done, Juz tests due, Test results.
+- **This week issues** (admin only): Behind, Absent, Revision not done, Juz tests due, Test results.
 - **Student record page**: the only place the 10-week grid appears. Current
   juz, target and progress at the top; one row each for New Hifdh, Juz test,
   5 previous pages and Revision (suggested, and done by student); an absent

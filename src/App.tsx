@@ -7,6 +7,7 @@ import StaffLayout from './pages/hifdh/StaffLayout'
 import Record from './pages/hifdh/Record'
 import Overview from './pages/hifdh/Overview'
 import ThisWeek from './pages/hifdh/ThisWeek'
+import AdminGuard from './components/AdminGuard'
 import Reminders from './pages/hifdh/Reminders'
 import StudentPage from './pages/hifdh/StudentPage'
 import StudentRecord from './pages/hifdh/StudentRecord'
@@ -39,7 +40,7 @@ export default function App() {
         <Route path="/staff" element={<StaffLayout />}>
           <Route index element={<Record />} />
           <Route path="overview" element={<Overview />} />
-          <Route path="week" element={<ThisWeek />} />
+          <Route path="week" element={<AdminGuard><ThisWeek /></AdminGuard>} />
           <Route path="reminders" element={<Reminders />} />
           <Route path="student/:studentId" element={<StudentPage />} />
           <Route path="admin/add-student" element={<AddStudent />} />
