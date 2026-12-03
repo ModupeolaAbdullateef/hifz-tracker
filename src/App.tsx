@@ -32,6 +32,8 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/record" element={<MyRecord />} />
+        <Route path="/resources" element={<UsefulDocs />} />
+        {/* Old address, kept so links already shared still work. */}
         <Route path="/docs" element={<UsefulDocs />} />
         {/* A student's personal link: #/s/<link token>, opened with their PIN. */}
         <Route path="/s/:link" element={<StudentRecord />} />

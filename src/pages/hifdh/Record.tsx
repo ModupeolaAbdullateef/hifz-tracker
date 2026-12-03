@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { EmptyState, ErrorBanner } from '../../components/LoadingAndEmpty'
 import { useAuth } from '../../context/AuthContext'
 import { formatUKDate } from '../../lib/dates'
+import { friendlySqlError, staffOwnRevision } from '../../hifdh/api'
 import { colourClass } from '../../hifdh/components'
 import type { StudentView } from '../../hifdh/model'
 import { CurrentJuz, entryColour } from '../../hifdh/StaffCells'
@@ -206,8 +207,12 @@ function StudentRow({ sv, week, onOpen }: { sv: StudentView; week: number; onOpe
  */
 function StudentScreen({ sv, week, onBack, onWeek }: { sv: StudentView; week: number; onBack: () => void; onWeek: (w: number) => void }) {
   const navigate = useNavigate()
-  const { view, term, readOnly, saveResult, setAbsent, saveWeekNote } = useTerm()
+  const { session } = useAuth()
+  const { boot, view, term, readOnly, saveResult, setAbsent, saveWeekNote, reloadTerm } = useTerm()
   const [error, setError] = useState<string | null>(null)
+  // Post-live feedback 1: a teacher who is also a student writes their own revision here.
+  const me = session?.teacher_id ? boot?.teachers.find((t) => t.id === session.teacher_id) : undefined
+  const own = !readOnly && !!me?.student_id && me.student_id === sv.student.id
   const weeks = view?.payload.weeks ?? []
   const wk = weeks.find((w) => w.week_number === week)
   if (!wk || !term) return null
@@ -225,6 +230,19 @@ function StudentScreen({ sv, week, onBack, onWeek }: { sv: StudentView; week: nu
         onResult={(lineId, value) => saveResult(lineId, week, value)}
         onAbsent={(on) => setAbsent(sv.student.id, week, on)}
         onWeekNote={(text) => saveWeekNote(sv.student.id, week, text)}
+        ownRevision={own}
+        onRevision={
+          own && session
+            ? async (lineId, text) => {
+                try {
+                  await staffOwnRevision(session.token, lineId, week, text)
+                } catch (e) {
+                  throw new Error(friendlySqlError(e, 'hifdh-post-live.sql'))
+                }
+                await reloadTerm()
+              }
+            : undefined
+        }
         onRecord={() => navigate(`/staff/student/${sv.student.id}`)}
         juzField={
           readOnly ? undefined : <CurrentJuz key={`${sv.student.id}-${week}`} sv={sv} weeks={weeks} fromWeek={week} compact onError={setError} />

@@ -65,13 +65,14 @@ export default function StudentRecord() {
     return (
       <div className="signin">
         <div className="box">
-          <div className="head">
+          {/* Post-live feedback 11: the logo goes home, as on the staff login. */}
+          <Link to="/" className="head" title="Home">
             <BrandTile size={56} />
             <div>
               <h1>My Hifdh record</h1>
               <div className="sub">Hifdh Portal · enter your PIN to open it</div>
             </div>
-          </div>
+          </Link>
           {busy && !error ? (
             <LoadingState text="Opening your record…" />
           ) : (
@@ -108,7 +109,11 @@ export default function StudentRecord() {
             </form>
           )}
           <p className="foot">
-            Only you can see your own record. <Link to="/record">Student login</Link>
+            Only you can see your own record.{' '}
+            <Link to="/record" state={{ choose: true }}>
+              Student login
+            </Link>{' '}
+            · <Link to="/">← Home</Link>
           </p>
         </div>
       </div>

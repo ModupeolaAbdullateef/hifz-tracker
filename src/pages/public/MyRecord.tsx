@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import PublicLayout from '../../components/PublicLayout'
 import { ErrorBanner } from '../../components/LoadingAndEmpty'
 import { friendlySqlError, studentLogin } from '../../hifdh/api'
@@ -9,6 +9,9 @@ import { PageHead, Panel } from '../../ui'
 /** S1: Student login with student ID or name plus PIN. No personal link needed. */
 export default function MyRecord() {
   const navigate = useNavigate()
+  const location = useLocation()
+  // Arriving from "Student login" on the PIN screen: show the form, don't bounce back (post-live feedback 11).
+  const choose = !!(location.state as { choose?: boolean } | null)?.choose
   const [who, setWho] = useState('')
   const [pin, setPin] = useState('')
   const [remember, setRemember] = useState(true)
@@ -17,9 +20,10 @@ export default function MyRecord() {
 
   // Remembered on this phone: go straight to the record.
   useEffect(() => {
+    if (choose) return
     const link = lastStudentLink()
     if (link) navigate(`/s/${link}`, { replace: true })
-  }, [navigate])
+  }, [navigate, choose])
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()

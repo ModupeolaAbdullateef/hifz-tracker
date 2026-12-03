@@ -45,6 +45,8 @@ export interface WeekScreenProps {
   onAbsent?: (absent: boolean) => Promise<void>
   onWeekNote?: (text: string) => Promise<void>
   onRevision?: (lineId: string, text: string) => Promise<void>
+  /** A teacher viewing their own linked student record writes their own revision (post-live feedback 1). */
+  ownRevision?: boolean
   /** Opens the student record page with the full 10 weeks (point 43). */
   onRecord?: () => void
   /** Teachers: the Current juz field (T5). */
@@ -269,6 +271,7 @@ export default function WeekScreen(props: WeekScreenProps) {
               cell={cellOf(line)}
               week={w}
               mode={mode}
+              own={!!props.ownRevision}
               onSave={props.onRevision ? (text) => run(() => props.onRevision!(line.id, text)) : undefined}
             />
           ))}
@@ -496,6 +499,7 @@ function RevisionSection({
   cell,
   week,
   mode,
+  own,
   onSave,
 }: {
   sv: StudentView
@@ -503,6 +507,7 @@ function RevisionSection({
   cell: WeekCell | undefined
   week: number
   mode: WeekMode
+  own?: boolean
   onSave?: (text: string) => void
 }) {
   const written = sv.revisionText.get(selfCheckKey(line.id, week)) ?? ''
@@ -517,9 +522,9 @@ function RevisionSection({
       icon="R"
       title={shortLabel(line.label)}
       sub={targetText(sv, line, cell)}
-      aside={<span className="wk-by">Written by student</span>}
+      aside={<span className="wk-by">{own ? 'Your own revision' : 'Written by student'}</span>}
     >
-      {mode === 'student' && onSave ? (
+      {(mode === 'student' || own) && onSave ? (
         <form
           className="wk-revform"
           onSubmit={(e) => {

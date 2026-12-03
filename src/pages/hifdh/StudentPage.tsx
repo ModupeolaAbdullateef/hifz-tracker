@@ -93,6 +93,21 @@ export default function StudentPage() {
       {error && <ErrorBanner text={error} />}
       {msg && <SuccessBanner text={msg} />}
 
+      {/* Post-live feedback 7: amending the record is at the top, not the bottom. */}
+      {canEdit && session && (
+        <details className="card setup-box no-print">
+          <summary>
+            <b>Set-up (admin)</b>
+            <span className="muted small"> · pages before term, excused absence, paid, lines</span>
+          </summary>
+          <EnrolmentSettings key={sv.student.id} sv={sv} termId={term.id} run={run} onSaved={reloadTerm} />
+          <LinesEditor sv={sv} termId={term.id} run={run} onSaved={reloadTerm} />
+          <p className="field-hint">
+            The overall target and the Quran memorisation grid are on the <Link to="/staff/admin/students">Students</Link> page (Edit).
+          </p>
+        </details>
+      )}
+
       {!readOnly && (
         <Panel className="no-print">
           <CurrentJuz key={`${sv.student.id}-${current}`} sv={sv} weeks={weeks} fromWeek={current} onError={setError} />
@@ -173,19 +188,6 @@ export default function StudentPage() {
       <StaffQuranMap key={sv.student.id} sv={sv} />
       <Notes sv={sv} run={run} />
       <History studentId={sv.student.id} currentTermId={term.id} />
-      {canEdit && session && (
-        <details className="card setup-box no-print">
-          <summary>
-            <b>Set-up (admin)</b>
-            <span className="muted small"> · pages before term, excused absence, paid, lines</span>
-          </summary>
-          <EnrolmentSettings key={sv.student.id} sv={sv} termId={term.id} run={run} onSaved={reloadTerm} />
-          <LinesEditor sv={sv} termId={term.id} run={run} onSaved={reloadTerm} />
-          <p className="field-hint">
-            The overall target and the Quran memorisation grid are on the <Link to="/staff/admin/students">Students</Link> page (Edit).
-          </p>
-        </details>
-      )}
 
       {cell && <CellDialog sv={sv} lineId={cell.lineId} week={cell.week} onClose={closeCell} onError={setError} />}
     </div>

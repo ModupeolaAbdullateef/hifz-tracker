@@ -1,9 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { todayLondonISO } from '../lib/dates'
 import { absentRpcArgs, friendlySqlError, getBootstrap, getTermData, resultRpcArgs, setTargets as apiSetTargets, setWeekNote } from './api'
 import { buildTermView, patchAbsent, patchResult, patchTargets, patchWeekNote, type TermView } from './model'
-import { queueWrite } from './sync'
+import { pendingCount, queueWrite } from './sync'
 import type { Bootstrap, Group, Term, TermPayload } from './types'
 
 interface TermContextValue {
@@ -107,6 +107,44 @@ export function TermProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.token, term?.id, boot])
 
+  // Post-live feedback 4: another teacher's entries used to appear only after
+  // logging in again. Fetch the term quietly (no spinner) every minute while
+  // the page is open, and as soon as the phone or tab comes back into view.
+  // A fetch is thrown away if this device saved something while it was
+  // running, or still has entries waiting to sync, so nothing typed here is
+  // ever shown as undone.
+  const writeSeq = useRef(0)
+  const lastQuiet = useRef(0)
+  const quietRefresh = useCallback(async () => {
+    if (!session || !term || document.visibilityState !== 'visible' || pendingCount() > 0) return
+    if (Date.now() - lastQuiet.current < 10000) return
+    lastQuiet.current = Date.now()
+    const seq = writeSeq.current
+    const termId = term.id
+    try {
+      const fresh = await getTermData(session.token, termId)
+      if (seq === writeSeq.current && pendingCount() === 0) {
+        setPayload((p) => (p && p.term.id === termId ? fresh : p))
+      }
+    } catch {
+      // No signal or a passing error: try again next time.
+    }
+  }, [session, term])
+
+  useEffect(() => {
+    const onShow = () => void quietRefresh()
+    const timer = window.setInterval(onShow, 60000)
+    document.addEventListener('visibilitychange', onShow)
+    window.addEventListener('focus', onShow)
+    window.addEventListener('online', onShow)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onShow)
+      window.removeEventListener('focus', onShow)
+      window.removeEventListener('online', onShow)
+    }
+  }, [quietRefresh])
+
   const view = useMemo(() => (payload ? buildTermView(payload, today) : null), [payload, today])
 
   const selectGroup = useCallback((id: number) => {
@@ -125,6 +163,7 @@ export function TermProvider({ children }: { children: ReactNode }) {
   const saveResult = useCallback(
     async (lineId: string, week: number, value: string, note: string | null = null, who: string | null = null) => {
       if (!session) return
+      writeSeq.current++
       const stamp = (who ?? initials).trim().toUpperCase() || null
       setPayload((p) => (p ? patchResult(p, lineId, week, value, value ? stamp : null, note, by) : p))
       await queueWrite(`result:${lineId}:${week}`, 'hf_set_result', resultRpcArgs(session.token, { lineId, week, value, initials: stamp, note }))
@@ -135,6 +174,7 @@ export function TermProvider({ children }: { children: ReactNode }) {
   const setAbsent = useCallback(
     async (studentId: string, week: number, absent: boolean) => {
       if (!session || !term) return
+      writeSeq.current++
       const stamp = initials.trim().toUpperCase() || null
       setPayload((p) => (p ? patchAbsent(p, studentId, week, absent, stamp, by) : p))
       await queueWrite(
@@ -149,6 +189,7 @@ export function TermProvider({ children }: { children: ReactNode }) {
   const saveTargets = useCallback(
     async (lineId: string, field: 'plan' | 'override', items: { week: number; text: string | null }[]) => {
       if (!session) return
+      writeSeq.current++
       setPayload((p) => (p ? patchTargets(p, lineId, field, items) : p))
       await apiSetTargets(session.token, lineId, field, items)
     },
@@ -159,6 +200,7 @@ export function TermProvider({ children }: { children: ReactNode }) {
     async (studentId: string, week: number, text: string) => {
       if (!session || !term) return
       const author = session.initials || session.display_name
+      writeSeq.current++
       try {
         await setWeekNote(session.token, term.id, studentId, week, text)
       } catch (e) {

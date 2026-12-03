@@ -24,7 +24,7 @@ export default function UsefulDocs() {
 
   return (
     <PublicLayout narrow strip={<TipsMarquee tips={tips} />}>
-      <PageHead eyebrow="Resources" title="Useful docs" sub="Induction material and other useful documents for the class." />
+      <PageHead eyebrow="Hifdh class" title="Resources" sub="Induction material and other useful documents for the class." />
       {loading && <LoadingState />}
       {error && <ErrorBanner text={error} />}
       {!loading && !error && resources.length === 0 && <EmptyState text="No documents have been added yet." />}

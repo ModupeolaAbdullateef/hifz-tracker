@@ -383,6 +383,10 @@ export const studentLogin = (who: string, pin: string) => rpc<{ link: string }>(
 export const studentRevision = (link: string, pin: string, lineId: string, week: number, text: string) =>
   rpc<void>('hf_student_revision', { p_link: link, p_pin: pin, p_line_id: lineId, p_week: week, p_text: text })
 
+/** Post-live feedback 1: a teacher who is also a student writes their own revision (hifdh-post-live.sql). */
+export const staffOwnRevision = (token: string, lineId: string, week: number, text: string) =>
+  rpc<void>('hf_staff_own_revision', { p_token: token, p_line_id: lineId, p_week: week, p_text: text })
+
 export const setWeekNote = (token: string, termId: number, studentId: string, week: number, text: string) =>
   rpc<void>('hf_set_week_note', { p_token: token, p_term_id: termId, p_student_id: studentId, p_week: week, p_text: text })
 

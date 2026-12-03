@@ -23,7 +23,7 @@ export function PublicTop({ right }: { right?: ReactNode }) {
             <NavLink to="/record" className="pub-nav__login">
               Student login
             </NavLink>
-            <NavLink to="/docs">Useful docs</NavLink>
+            <NavLink to="/resources">Resources</NavLink>
             <NavLink to={session ? '/staff' : '/staff/login'}>{session ? 'Staff area' : 'Staff login'}</NavLink>
           </nav>
         )}
@@ -41,7 +41,7 @@ export function PublicFoot() {
         <span>
           <b>Hifdh Portal</b> · Online Hifdh classes
         </span>
-        <Link to="/docs">Useful docs</Link>
+        <Link to="/resources">Resources</Link>
         <Link to="/record">Student login</Link>
         <Link to={session ? '/staff' : '/staff/login'}>{session ? 'Staff area' : 'Staff login'}</Link>
       </div>

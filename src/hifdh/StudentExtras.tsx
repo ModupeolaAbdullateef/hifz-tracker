@@ -339,10 +339,11 @@ export function QuranMapEditor({
 // Finish the Quran: how long at N pages a week
 // ---------------------------------------------------------------------------
 
-const YEAR_OPTIONS = [
-  { weeks: 52, label: 'Every week of the year' },
-  { weeks: 40, label: 'Most weeks (about 40 a year)' },
-  { weeks: 30, label: 'Class weeks only (3 terms of 10)' },
+/** Post-live feedback 3: how often the student memorises, as times a week. */
+const HOW_OFTEN = [
+  { perWeek: 7, label: 'Each day', each: 'each day' },
+  { perWeek: 5, label: '5 days a week', each: 'a day, 5 days a week' },
+  { perWeek: 1, label: 'Weekly', each: 'a week' },
 ]
 
 export function finishEstimate(remaining: number, pace: number, weeksPerYear: number, from: Date) {
@@ -357,11 +358,12 @@ export function finishEstimate(remaining: number, pace: number, weeksPerYear: nu
 export function FinishPlanner({ known, pace: suggested, fromMap }: { known: number; pace: number | null; fromMap: boolean }) {
   const start = suggested ?? 2
   const [paceText, setPaceText] = useState(String(start))
-  const [weeksPerYear, setWeeksPerYear] = useState(52)
+  const [perWeek, setPerWeek] = useState(1)
+  const often = HOW_OFTEN.find((o) => o.perWeek === perWeek) ?? HOW_OFTEN[2]
   const pace = Number(paceText)
   const valid = Number.isFinite(pace) && pace > 0 && pace <= 604
   const remaining = Math.max(0, Math.round((TOTAL_PAGES - known) * 10) / 10)
-  const est = valid && remaining > 0 ? finishEstimate(remaining, pace, weeksPerYear, new Date()) : null
+  const est = valid && remaining > 0 ? finishEstimate(remaining, pace * perWeek, 52, new Date()) : null
   const span =
     est && (est.years || est.months)
       ? [est.years ? plural(est.years, 'year') : '', est.months ? plural(est.months, 'month') : ''].filter(Boolean).join(' and ')
@@ -381,7 +383,7 @@ export function FinishPlanner({ known, pace: suggested, fromMap }: { known: numb
           </p>
           <div className="formrow" style={{ alignItems: 'flex-end' }}>
             <div className="field" style={{ marginBottom: 0 }}>
-              <label htmlFor="fp-pace">Pages a week</label>
+              <label htmlFor="fp-pace">Pages each time</label>
               <input
                 id="fp-pace"
                 type="number"
@@ -396,9 +398,9 @@ export function FinishPlanner({ known, pace: suggested, fromMap }: { known: numb
             </div>
             <div className="field" style={{ marginBottom: 0, flex: 1, minWidth: 180 }}>
               <label htmlFor="fp-weeks">How often</label>
-              <select id="fp-weeks" value={weeksPerYear} onChange={(e) => setWeeksPerYear(Number(e.target.value))}>
-                {YEAR_OPTIONS.map((o) => (
-                  <option key={o.weeks} value={o.weeks}>
+              <select id="fp-weeks" value={perWeek} onChange={(e) => setPerWeek(Number(e.target.value))}>
+                {HOW_OFTEN.map((o) => (
+                  <option key={o.perWeek} value={o.perWeek}>
                     {o.label}
                   </option>
                 ))}
@@ -412,20 +414,28 @@ export function FinishPlanner({ known, pace: suggested, fromMap }: { known: numb
               </button>
             ))}
             {suggested !== null && ![1, 2, 2.5, 3, 5, 10].includes(suggested) && (
-              <button type="button" className="chip" aria-pressed={pace === suggested} onClick={() => setPaceText(String(suggested))}>
+              <button
+                type="button"
+                className="chip"
+                aria-pressed={pace === suggested && perWeek === 1}
+                onClick={() => {
+                  setPaceText(String(suggested))
+                  setPerWeek(1)
+                }}
+              >
                 My pace ({suggested})
               </button>
             )}
           </div>
           {!valid ? (
-            <p className="field-error">Enter how many pages a week, for example 2.5.</p>
+            <p className="field-error">Enter how many pages each time, for example 2.5.</p>
           ) : (
             est && (
               <div className="finish">
                 <Icon name="flag" />
                 <div>
                   <span className="finish-l">
-                    At {pace} {pace === 1 ? 'page' : 'pages'} a week you would finish in about
+                    At {pace} {pace === 1 ? 'page' : 'pages'} {often.each} you would finish in about
                   </span>
                   <b className="finish-v">{span}</b>
                   <span className="finish-l">

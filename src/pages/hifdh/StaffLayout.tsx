@@ -76,7 +76,7 @@ const NAV: NavSection[] = [
       },
       { to: '/staff/admin/codes', label: 'Codes', icon: 'key', sub: 'The login codes for each group and for admin.' },
       { to: '/staff/admin/tips', label: 'Tips', icon: 'star', sub: 'Tips and announcements shown on the public pages.' },
-      { to: '/staff/admin/docs', label: 'Docs', icon: 'book', sub: 'Documents on the Useful Docs page.' },
+      { to: '/staff/admin/docs', label: 'Resources', icon: 'book', sub: 'Upload documents for the public Resources page (formerly Useful docs).' },
     ],
   },
   {
@@ -140,9 +140,13 @@ function Shell() {
   const current = ALL_ITEMS.find((i) => matchPath({ path: i.to, end: true }, location.pathname))
   const wide = location.pathname === '/staff/overview' || location.pathname.startsWith('/staff/student/')
 
-  // Point 41, phone bottom bar by role: none for teachers (the Weekly Record is their
-  // only screen); Weekly Record, This week issues and Menu for the admin.
-  const bottom: NavItem[] = isAdmin ? [sections[0].items[0], sections[0].items[1]] : []
+  // Phone bottom bar by role: Weekly Record, This week issues and Menu for the admin.
+  // Post-live feedback 10: teachers now get Weekly Record, Overview and Menu
+  // (Reminders), so they can reach the Overview on a phone too.
+  const teaching = sections[0].items
+  const bottom: NavItem[] = isAdmin
+    ? [teaching[0], teaching[1]]
+    : teaching.filter((i) => i.to === '/staff' || i.to === '/staff/overview')
   const inBottom = bottom.some((b) => matchPath({ path: b.to, end: true }, location.pathname))
 
   useEffect(() => {
@@ -155,7 +159,8 @@ function Shell() {
   return (
     <div className="shell">
       <aside className="side no-print" aria-label="Main menu">
-        <Link to="/staff" className="brand">
+        {/* The logo always goes to the home page; "Staff area" there comes back here. */}
+        <Link to="/" className="brand" title="Home">
           <BrandTile />
           <div>
             <b>Hifdh Portal</b>
@@ -191,7 +196,7 @@ function Shell() {
           >
             <Icon name="menu" /> Menu
           </button>
-          <Link to="/staff" className="mobile-brand" aria-label="Hifdh Portal">
+          <Link to="/" className="mobile-brand" aria-label="Hifdh Portal home" title="Home">
             <BrandTile size={30} />
           </Link>
           {/* Point 45: a teacher with more than one class picks which one to enter; the list has only their classes. */}
@@ -255,20 +260,18 @@ function Shell() {
         </main>
       </div>
 
-      {isAdmin && (
-        <nav className="bottombar no-print" aria-label="Main menu">
-          {bottom.map((i) => (
-            <NavLink key={i.to} to={i.to} end={i.end}>
-              <Icon name={i.icon} />
-              {i.short ?? i.label}
-            </NavLink>
-          ))}
-          <button type="button" onClick={() => setMoreOpen(true)} aria-current={!inBottom ? 'page' : undefined}>
-            <Icon name="menu" />
-            Menu
-          </button>
-        </nav>
-      )}
+      <nav className="bottombar no-print" aria-label="Main menu">
+        {bottom.map((i) => (
+          <NavLink key={i.to} to={i.to} end={i.end}>
+            <Icon name={i.icon} />
+            {i.short ?? i.label}
+          </NavLink>
+        ))}
+        <button type="button" onClick={() => setMoreOpen(true)} aria-current={!inBottom ? 'page' : undefined}>
+          <Icon name="menu" />
+          Menu
+        </button>
+      </nav>
 
       {moreOpen && (
         <Dialog title="Menu" onClose={closeMore}>
