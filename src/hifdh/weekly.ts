@@ -3,7 +3,7 @@
  * for each line (never "no target"), the overall target and term progress.
  */
 import type { StudentView } from './model'
-import { isRevisionLine, isTestText, parsePages, type Line, type WeekCell } from './rules'
+import { isRevisionLine, isTestText, parsePages, type CellColour, type Line, type WeekCell } from './rules'
 
 const fmt = (n: number) => String(Math.round(n * 100) / 100)
 
@@ -16,7 +16,7 @@ export function weeklyPagesText(sv: StudentView): string | null {
     return `${amount} page${amount === '1' ? '' : 's'} a week`
   }
   const planned = sv.lines.find((l) => l.type === 'planned_pages')
-  const amounts = (planned ? sv.cells.get(planned.id) ?? [] : [])
+  const amounts = (planned ? (sv.cells.get(planned.id) ?? []) : [])
     .map((c) => parsePages(c.plan))
     .filter((n): n is number => n !== null && n > 0)
   if (amounts.length === 0) return null
@@ -67,10 +67,18 @@ export function targetText(sv: StudentView, line: Line, cell: WeekCell | undefin
 }
 
 /** Pages memorised this term against the term's target (point 37). */
-export function termProgress(sv: StudentView): { done: number; target: number; pct: number } {
+export function termProgress(sv: StudentView): {
+  done: number
+  target: number
+  pct: number
+} {
   const done = sv.totals.pagesDone
   const target = Math.max(0, Math.round((sv.totals.totalProjected - Number(sv.student.pages_before ?? 0)) * 100) / 100)
-  return { done, target, pct: target > 0 ? Math.min(100, Math.round((done / target) * 100)) : 0 }
+  return {
+    done,
+    target,
+    pct: target > 0 ? Math.min(100, Math.round((done / target) * 100)) : 0,
+  }
 }
 
 /** The juz test due in a week, if any: there is only ever one, on the Juz tests line (T4). */
@@ -88,3 +96,60 @@ export const tajweedLine = (sv: StudentView) =>
   sv.lines.find((l) => l.type === 'tajweed' || (l.type === 'custom' && /tajweed/i.test(l.label))) ?? null
 export const revisionLines = (sv: StudentView) => sv.lines.filter((l) => isRevisionLine(l) && l.has_done)
 export const newHifdhLine = (sv: StudentView) => sv.lines.find((l) => l.type === 'new_hifdh') ?? null
+
+/**
+ * Feedback 09/12/2026: the items a teacher must fill in before a student
+ * counts as done for the week: New Hifdh and the previous pages line (the
+ * first two on the Weekly Record). A student with neither needs every item
+ * the teacher marks.
+ */
+export function requiredLines(sv: StudentView): Line[] {
+  const first = [newHifdhLine(sv), prevLine(sv)].filter((l): l is Line => !!l && l.has_done)
+  if (first.length > 0) return first
+  return sv.lines.filter((l) => l.has_done && !isRevisionLine(l) && l.type !== 'juz_tests' && l.type !== 'planned_pages')
+}
+
+/** True once the teacher has filled in the required items for the week, or marked the student absent. */
+export function isWeekRecorded(sv: StudentView, week: number): boolean {
+  if (sv.absentWeeks.has(week)) return true
+  const required = requiredLines(sv)
+  return required.length > 0 && required.every((l) => !!sv.cells.get(l.id)?.find((c) => c.week === week)?.result)
+}
+
+/**
+ * The cells a teacher marks in a week: everything with a done row except the
+ * student's own revision and the Planned pages line, and the Juz tests line
+ * only in a week with a test.
+ */
+export function teacherCells(sv: StudentView, week: number): WeekCell[] {
+  const out: WeekCell[] = []
+  for (const l of sv.lines) {
+    if (!l.has_done || isRevisionLine(l) || l.type === 'planned_pages') continue
+    const c = sv.cells.get(l.id)?.find((x) => x.week === week)
+    if (!c || c.cancelled) continue
+    if (l.type === 'juz_tests' && !c.isTest) continue
+    out.push(c)
+  }
+  return out
+}
+
+/**
+ * One colour per student per week, for the collapsed row (feedback
+ * 09/12/2026). Only the items a teacher marks count, not the student's own
+ * revision or the Juz tests line in a week without a test. Red or amber
+ * shows as soon as it is entered; green only once New Hifdh and the
+ * previous pages are both filled in and everything entered is done in full.
+ */
+export function weekSummaryColour(sv: StudentView, week: number): CellColour {
+  if (sv.absentWeeks.has(week)) return sv.exceptionWeeks.has(week) ? 'green' : 'red'
+  const cells = teacherCells(sv, week)
+  const entered = cells.filter((c) => c.result)
+  const colours = entered.map((c) => c.colour)
+  if (colours.includes('red')) return 'red'
+  if (colours.includes('test-fail')) return 'test-fail'
+  if (colours.includes('amber')) return 'amber'
+  if (cells.some((c) => c.isTest && !c.result)) return 'test-due'
+  if (!isWeekRecorded(sv, week)) return 'none'
+  if (colours.includes('test-pass')) return 'test-pass'
+  return colours.length > 0 ? 'green' : 'none'
+}

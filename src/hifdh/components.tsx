@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { formatUKDate } from '../lib/dates'
 import { doneRowLabel, type StudentView } from './model'
 import { isRevisionLine, revisionPortionOptions, type CellColour, type Week, type WeekCell } from './rules'
-import { usePendingWrites } from './sync'
+import { clearSyncError, usePendingWrites } from './sync'
 
 export function colourClass(c: CellColour): string {
   return `c-${c}`
@@ -26,12 +26,52 @@ export function AttendanceText({ pct, low }: { pct: number | null; low: boolean 
 
 export function SyncBadge() {
   const { pending, error } = usePendingWrites()
-  if (error) return <span className="hf-sync" title={error}>⚠ {error}</span>
+  if (error)
+    return (
+      <span className="hf-sync" title={error}>
+        ⚠ {error}
+      </span>
+    )
   if (pending === 0) return null
   return (
     <span className="hf-sync" role="status">
       {pending} waiting to sync
     </span>
+  )
+}
+
+/**
+ * Feedback 09/12/2026: the save status on the Weekly Record itself, where
+ * teachers spend the class (the top bar with the badge is hidden there).
+ */
+export function SyncStrip({ term }: { term?: string | null }) {
+  const { pending, error, online } = usePendingWrites()
+  let tone = 'ok'
+  let text = 'All entries saved'
+  if (error) {
+    tone = 'err'
+    text = `Not saved: ${error}`
+  } else if (pending > 0 && !online) {
+    tone = 'wait'
+    text = `No signal: ${pending} ${pending === 1 ? 'entry is' : 'entries are'} kept on this phone. Keep this page open; they send when the signal is back.`
+  } else if (pending > 0) {
+    tone = 'wait'
+    text = `Sending ${pending} ${pending === 1 ? 'entry' : 'entries'}… keep this page open.`
+  } else if (!online) {
+    tone = 'wait'
+    text = 'No signal: new entries will be kept on this phone until it is back.'
+  }
+  return (
+    <div className={`wk-sync wk-sync--${tone}`} role={tone === 'ok' ? undefined : 'status'}>
+      <span>{text}</span>
+      {error ? (
+        <button type="button" className="wk-sync__x" onClick={clearSyncError} aria-label="Dismiss">
+          ×
+        </button>
+      ) : (
+        term && <span className="wk-sync__term">{term}</span>
+      )}
+    </div>
   )
 }
 
@@ -138,7 +178,7 @@ export function StudentSheet({
             <td className="row-label">Juz</td>
             {weeks.map((w) => (
               <td key={w.week_number} className={w.cancelled ? 'cancelled' : ''}>
-                {w.cancelled ? 'No class' : sv.juz.get(w.week_number) ?? ''}
+                {w.cancelled ? 'No class' : (sv.juz.get(w.week_number) ?? '')}
               </td>
             ))}
           </tr>
@@ -182,7 +222,7 @@ export function StudentSheet({
                       {!c.cancelled && (
                         <>
                           <TargetInput
-                            value={c.overridden ? c.target ?? '' : ''}
+                            value={c.overridden ? (c.target ?? '') : ''}
                             placeholder={c.suggestion ?? ''}
                             revision
                             ariaLabel={`Revise this week, week ${c.week}`}
@@ -211,7 +251,7 @@ export function StudentSheet({
                   </td>
                   {cells.map((c) => (
                     <td key={c.week} className={c.cancelled ? 'cancelled' : c.overridden ? '' : 'c-gold'}>
-                      {c.cancelled ? '' : c.target ?? ''}
+                      {c.cancelled ? '' : (c.target ?? '')}
                     </td>
                   ))}
                 </tr>

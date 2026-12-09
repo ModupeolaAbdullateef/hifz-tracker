@@ -51,6 +51,8 @@ export interface WeekScreenProps {
   onRecord?: () => void
   /** Teachers: the Current juz field (T5). */
   juzField?: ReactNode
+  /** The save status, kept in view under the week bar (feedback 09/12/2026). */
+  status?: ReactNode
 }
 
 /** First part of a label: "New Hifdh - Juz 29 · 2 pages a week" -> "New Hifdh". */
@@ -59,7 +61,7 @@ function shortLabel(label: string): string {
 }
 
 export default function WeekScreen(props: WeekScreenProps) {
-  const { sv, week, weeks, mode, onBack, onWeek, onRecord, juzField } = props
+  const { sv, week, weeks, mode, onBack, onWeek, onRecord, juzField, status: statusBar } = props
   const [error, setError] = useState<string | null>(null)
   const teacher = mode === 'teacher'
   const w = week.week_number
@@ -94,36 +96,46 @@ export default function WeekScreen(props: WeekScreenProps) {
 
   return (
     <div className="wk">
-      <div className="wk-bar">
-        {onBack && (
-          <button type="button" className="wk-iconbtn" onClick={onBack} aria-label="Back to the list of students">
-            <Icon name="back" />
-          </button>
-        )}
-        <span className="wk-bar__title">
-          Week {w} · {formatUKDate(week.class_date)}
-        </span>
-        {onWeek && (
-          <span className="wk-bar__nav">
-            <button
-              type="button"
-              className="wk-iconbtn"
-              disabled={!prevWeek}
-              onClick={() => prevWeek && onWeek(prevWeek.week_number)}
-              aria-label="Previous week"
-            >
-              <Icon name="chevron" className="ico flip" />
+      <div className="wk-top">
+        <div className="wk-bar">
+          {onBack && (
+            <button type="button" className="wk-iconbtn" onClick={onBack} aria-label="Back to the list of students">
+              <Icon name="back" />
             </button>
-            <button
-              type="button"
-              className="wk-iconbtn"
-              disabled={!nextWeek}
-              onClick={() => nextWeek && onWeek(nextWeek.week_number)}
-              aria-label="Next week"
-            >
-              <Icon name="chevron" />
-            </button>
+          )}
+          <span className="wk-bar__title">
+            Week {w} · {formatUKDate(week.class_date)}
           </span>
+          {onWeek && (
+            <span className="wk-bar__nav">
+              <button
+                type="button"
+                className="wk-iconbtn"
+                disabled={!prevWeek}
+                onClick={() => prevWeek && onWeek(prevWeek.week_number)}
+                aria-label="Previous week"
+              >
+                <Icon name="chevron" className="ico flip" />
+              </button>
+              <button
+                type="button"
+                className="wk-iconbtn"
+                disabled={!nextWeek}
+                onClick={() => nextWeek && onWeek(nextWeek.week_number)}
+                aria-label="Next week"
+              >
+                <Icon name="chevron" />
+              </button>
+            </span>
+          )}
+        </div>
+
+        {statusBar}
+        {/* Feedback 09/12/2026: errors stay in view at the top, not below Teacher notes where nobody saw them. */}
+        {error && (
+          <p className="wk-error" role="alert">
+            {error}
+          </p>
         )}
       </div>
 
@@ -281,7 +293,11 @@ export default function WeekScreen(props: WeekScreenProps) {
       {!week.cancelled && (
         <Section tone="notes" icon="✎" title="Teacher notes">
           {teacher ? (
-            <NoteBox key={`${sv.student.id}:${w}:${note?.text ?? ''}`} initial={note?.text ?? ''} onSave={(t) => run(() => props.onWeekNote!(t))} />
+            <NoteBox
+              key={`${sv.student.id}:${w}:${note?.text ?? ''}`}
+              initial={note?.text ?? ''}
+              onSave={(t) => run(() => props.onWeekNote!(t))}
+            />
           ) : note ? (
             <div className="wk-readbox">
               <p>{note.text}</p>
@@ -292,13 +308,6 @@ export default function WeekScreen(props: WeekScreenProps) {
           )}
         </Section>
       )}
-
-      {error && (
-        <p className="wk-error" role="alert">
-          {error}
-        </p>
-      )}
-
     </div>
   )
 }

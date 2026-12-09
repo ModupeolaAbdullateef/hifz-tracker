@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext'
 import { todayLondonISO } from '../lib/dates'
 import { absentRpcArgs, friendlySqlError, getBootstrap, getTermData, resultRpcArgs, setTargets as apiSetTargets, setWeekNote } from './api'
 import { buildTermView, patchAbsent, patchResult, patchTargets, patchWeekNote, type TermView } from './model'
-import { pendingCount, queueWrite } from './sync'
+import { pendingCount, queueWrite, REJECTED_EVENT } from './sync'
 import type { Bootstrap, Group, Term, TermPayload } from './types'
 
 interface TermContextValue {
@@ -25,6 +25,8 @@ interface TermContextValue {
   selectTerm: (id: number) => void
   reloadBoot: () => Promise<void>
   reloadTerm: () => Promise<void>
+  /** Fetches the latest entries without a spinner (opening a student, the Overview). */
+  refresh: () => void
   saveResult: (lineId: string, week: number, value: string, note?: string | null, initials?: string | null) => Promise<void>
   setAbsent: (studentId: string, week: number, absent: boolean) => Promise<void>
   saveTargets: (lineId: string, field: 'plan' | 'override', items: { week: number; text: string | null }[]) => Promise<void>
@@ -36,6 +38,21 @@ const TermContext = createContext<TermContextValue | undefined>(undefined)
 
 const GROUP_KEY = 'hifdh_group'
 const TERM_KEY = 'hifdh_term'
+const TERM_LOGIN_KEY = 'hifdh_term_login'
+
+/**
+ * Feedback 09/12/2026: the chosen term used to be remembered on the device
+ * for good, so a phone could stay on an older term than everyone else's,
+ * even after logging out and in. It now lasts for one login only; a new
+ * login opens the current term.
+ */
+function readTerm(token: string | undefined): number | null {
+  try {
+    return token && localStorage.getItem(TERM_LOGIN_KEY) === token ? readNumber(TERM_KEY) : null
+  } catch {
+    return null
+  }
+}
 
 function readNumber(key: string): number | null {
   try {
@@ -58,7 +75,7 @@ export function TermProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth()
   const [boot, setBoot] = useState<Bootstrap | null>(null)
   const [groupId, setGroupId] = useState<number | null>(() => session?.group_id ?? readNumber(GROUP_KEY))
-  const [termId, setTermId] = useState<number | null>(() => readNumber(TERM_KEY))
+  const [termId, setTermId] = useState<number | null>(() => readTerm(session?.token))
   const [payload, setPayload] = useState<TermPayload | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -115,25 +132,29 @@ export function TermProvider({ children }: { children: ReactNode }) {
   // ever shown as undone.
   const writeSeq = useRef(0)
   const lastQuiet = useRef(0)
-  const quietRefresh = useCallback(async () => {
-    if (!session || !term || document.visibilityState !== 'visible' || pendingCount() > 0) return
-    if (Date.now() - lastQuiet.current < 10000) return
-    lastQuiet.current = Date.now()
-    const seq = writeSeq.current
-    const termId = term.id
-    try {
-      const fresh = await getTermData(session.token, termId)
-      if (seq === writeSeq.current && pendingCount() === 0) {
-        setPayload((p) => (p && p.term.id === termId ? fresh : p))
+  const quietRefresh = useCallback(
+    async (minGap = 10000) => {
+      if (!session || !term || document.visibilityState !== 'visible' || pendingCount() > 0) return
+      if (Date.now() - lastQuiet.current < minGap) return
+      lastQuiet.current = Date.now()
+      const seq = writeSeq.current
+      const termId = term.id
+      try {
+        const fresh = await getTermData(session.token, termId)
+        if (seq === writeSeq.current && pendingCount() === 0) {
+          setPayload((p) => (p && p.term.id === termId ? fresh : p))
+        }
+      } catch {
+        // No signal or a passing error: try again next time.
       }
-    } catch {
-      // No signal or a passing error: try again next time.
-    }
-  }, [session, term])
+    },
+    [session, term],
+  )
 
   useEffect(() => {
     const onShow = () => void quietRefresh()
-    const timer = window.setInterval(onShow, 60000)
+    // Feedback 09/12/2026: every 30 seconds rather than every minute.
+    const timer = window.setInterval(onShow, 30000)
     document.addEventListener('visibilitychange', onShow)
     window.addEventListener('focus', onShow)
     window.addEventListener('online', onShow)
@@ -145,6 +166,20 @@ export function TermProvider({ children }: { children: ReactNode }) {
     }
   }, [quietRefresh])
 
+  // A change the server refused (or that failed outright) must not stay on
+  // screen as if it were saved: reload what is really saved.
+  const showSaved = useCallback(() => {
+    lastQuiet.current = 0
+    void quietRefresh(0)
+  }, [quietRefresh])
+
+  useEffect(() => {
+    window.addEventListener(REJECTED_EVENT, showSaved)
+    return () => window.removeEventListener(REJECTED_EVENT, showSaved)
+  }, [showSaved])
+
+  const refresh = useCallback(() => void quietRefresh(3000), [quietRefresh])
+
   const view = useMemo(() => (payload ? buildTermView(payload, today) : null), [payload, today])
 
   const selectGroup = useCallback((id: number) => {
@@ -153,10 +188,27 @@ export function TermProvider({ children }: { children: ReactNode }) {
     setTermId(null)
   }, [])
 
-  const selectTerm = useCallback((id: number) => {
-    writeNumber(TERM_KEY, id)
-    setTermId(id)
-  }, [])
+  const selectTerm = useCallback(
+    (id: number) => {
+      writeNumber(TERM_KEY, id)
+      try {
+        if (session) localStorage.setItem(TERM_LOGIN_KEY, session.token)
+      } catch {
+        // ignore
+      }
+      setTermId(id)
+    },
+    [session],
+  )
+
+  // A new login in the same open tab starts from the current term too.
+  const lastToken = useRef(session?.token)
+  useEffect(() => {
+    if (session?.token !== lastToken.current) {
+      lastToken.current = session?.token
+      setTermId(readTerm(session?.token))
+    }
+  }, [session?.token])
 
   const by = session ? `${session.display_name}${session.initials ? ` (${session.initials})` : ''}` : ''
 
@@ -166,9 +218,24 @@ export function TermProvider({ children }: { children: ReactNode }) {
       writeSeq.current++
       const stamp = (who ?? initials).trim().toUpperCase() || null
       setPayload((p) => (p ? patchResult(p, lineId, week, value, value ? stamp : null, note, by) : p))
-      await queueWrite(`result:${lineId}:${week}`, 'hf_set_result', resultRpcArgs(session.token, { lineId, week, value, initials: stamp, note }))
+      try {
+        await queueWrite(
+          `result:${lineId}:${week}`,
+          'hf_set_result',
+          resultRpcArgs(session.token, {
+            lineId,
+            week,
+            value,
+            initials: stamp,
+            note,
+          }),
+        )
+      } catch (e) {
+        showSaved()
+        throw new Error(`Not saved: ${e instanceof Error ? e.message : 'please try again.'}`)
+      }
     },
-    [session, initials, by],
+    [session, initials, by, showSaved],
   )
 
   const setAbsent = useCallback(
@@ -177,13 +244,24 @@ export function TermProvider({ children }: { children: ReactNode }) {
       writeSeq.current++
       const stamp = initials.trim().toUpperCase() || null
       setPayload((p) => (p ? patchAbsent(p, studentId, week, absent, stamp, by) : p))
-      await queueWrite(
-        `absent:${studentId}:${week}`,
-        'hf_set_absent',
-        absentRpcArgs(session.token, { termId: term.id, studentId, week, absent, initials: stamp }),
-      )
+      try {
+        await queueWrite(
+          `absent:${studentId}:${week}`,
+          'hf_set_absent',
+          absentRpcArgs(session.token, {
+            termId: term.id,
+            studentId,
+            week,
+            absent,
+            initials: stamp,
+          }),
+        )
+      } catch (e) {
+        showSaved()
+        throw new Error(`Not saved: ${e instanceof Error ? e.message : 'please try again.'}`)
+      }
     },
-    [session, term, initials, by],
+    [session, term, initials, by, showSaved],
   )
 
   const saveTargets = useCallback(
@@ -191,9 +269,15 @@ export function TermProvider({ children }: { children: ReactNode }) {
       if (!session) return
       writeSeq.current++
       setPayload((p) => (p ? patchTargets(p, lineId, field, items) : p))
-      await apiSetTargets(session.token, lineId, field, items)
+      try {
+        await apiSetTargets(session.token, lineId, field, items)
+      } catch (e) {
+        // Feedback 09/12/2026: a failed Current juz change used to stay on this phone only.
+        showSaved()
+        throw e
+      }
     },
-    [session],
+    [session, showSaved],
   )
 
   const saveWeekNote = useCallback(
@@ -228,6 +312,7 @@ export function TermProvider({ children }: { children: ReactNode }) {
     selectTerm,
     reloadBoot,
     reloadTerm,
+    refresh,
     saveResult,
     setAbsent,
     saveTargets,

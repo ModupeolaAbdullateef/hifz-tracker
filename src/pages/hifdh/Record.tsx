@@ -4,13 +4,13 @@ import { EmptyState, ErrorBanner } from '../../components/LoadingAndEmpty'
 import { useAuth } from '../../context/AuthContext'
 import { formatUKDate } from '../../lib/dates'
 import { friendlySqlError, staffOwnRevision } from '../../hifdh/api'
-import { colourClass } from '../../hifdh/components'
+import { colourClass, SyncStrip } from '../../hifdh/components'
 import type { StudentView } from '../../hifdh/model'
 import { CurrentJuz, entryColour } from '../../hifdh/StaffCells'
 import { currentWeekNumber, isRevisionLine } from '../../hifdh/rules'
 import { useTerm } from '../../hifdh/TermContext'
 import WeekScreen from '../../hifdh/WeekScreen'
-import { testThisWeek } from '../../hifdh/weekly'
+import { isWeekRecorded, testThisWeek } from '../../hifdh/weekly'
 import { Icon, PageHead } from '../../ui'
 
 type Show = 'all' | 'todo' | 'done'
@@ -22,7 +22,7 @@ type Show = 'all' | 'todo' | 'done'
  */
 export default function Record() {
   const { isAdmin } = useAuth()
-  const { view, term, group, groups, today, initials, setInitials } = useTerm()
+  const { view, term, group, groups, today, initials, setInitials, refresh } = useTerm()
   const weeks = view?.payload.weeks ?? []
   const [params, setParams] = useSearchParams()
   const openId = params.get('s')
@@ -30,7 +30,8 @@ export default function Record() {
   const [filter, setFilter] = useState('')
   const [show, setShow] = useState<Show>('all')
 
-  const week = weekParam && weeks.some((w) => w.week_number === weekParam) ? weekParam : weeks.length ? currentWeekNumber(weeks, today) : null
+  const week =
+    weekParam && weeks.some((w) => w.week_number === weekParam) ? weekParam : weeks.length ? currentWeekNumber(weeks, today) : null
 
   function setQuery(next: { s?: string | null; w?: number | null }, replace = false) {
     const p = new URLSearchParams(params)
@@ -46,6 +47,9 @@ export default function Record() {
   }
 
   const open = openId ? view?.byId.get(openId) : undefined
+
+  // Feedback 09/12/2026: fetch the latest entries when a student or another week is opened, or the list is shown again.
+  useEffect(() => refresh(), [refresh, openId, weekParam])
 
   // One student per screen: hide the top bar and filters while a student is open (points 27-28).
   useEffect(() => {
@@ -89,7 +93,11 @@ export default function Record() {
       <>
         {head()}
         <EmptyState
-          text={isAdmin ? 'No students in this term yet. Add them with Add a Student, or import the Excel sheets under Data › Import.' : 'No students in this term yet.'}
+          text={
+            isAdmin
+              ? 'No students in this term yet. Add them with Add a Student, or import the Excel sheets under Data › Import.'
+              : 'No students in this term yet.'
+          }
         />
       </>
     )
@@ -105,7 +113,9 @@ export default function Record() {
 
   return (
     <div className="rec-list-page">
-      {head(`Week ${week} · ${formatUKDate(wk.class_date)}${wk.cancelled ? ' · no class this week' : ''} · ${done} of ${view.students.length} recorded`)}
+      {head(
+        `Week ${week} · ${formatUKDate(wk.class_date)}${wk.cancelled ? ' · no class this week' : ''} · ${done} of ${view.students.length} recorded`,
+      )}
 
       <div className="rec-toolbar no-print">
         <div className="field">
@@ -162,11 +172,8 @@ export default function Record() {
   )
 }
 
-function isRecorded(sv: StudentView, week: number): boolean {
-  if (sv.absentWeeks.has(week)) return true
-  const doneLines = sv.lines.filter((l) => l.has_done && !isRevisionLine(l))
-  return doneLines.length > 0 && doneLines.some((l) => sv.cells.get(l.id)?.find((c) => c.week === week)?.result)
-}
+/** Feedback 09/12/2026: done only once New Hifdh and the previous pages are both filled in (or Absent). */
+const isRecorded = isWeekRecorded
 
 function StudentRow({ sv, week, onOpen }: { sv: StudentView; week: number; onOpen: () => void }) {
   const absent = sv.absentWeeks.has(week)
@@ -230,6 +237,7 @@ function StudentScreen({ sv, week, onBack, onWeek }: { sv: StudentView; week: nu
         onResult={(lineId, value) => saveResult(lineId, week, value)}
         onAbsent={(on) => setAbsent(sv.student.id, week, on)}
         onWeekNote={(text) => saveWeekNote(sv.student.id, week, text)}
+        status={readOnly ? undefined : <SyncStrip term={term.name} />}
         ownRevision={own}
         onRevision={
           own && session
@@ -245,7 +253,9 @@ function StudentScreen({ sv, week, onBack, onWeek }: { sv: StudentView; week: nu
         }
         onRecord={() => navigate(`/staff/student/${sv.student.id}`)}
         juzField={
-          readOnly ? undefined : <CurrentJuz key={`${sv.student.id}-${week}`} sv={sv} weeks={weeks} fromWeek={week} compact onError={setError} />
+          readOnly ? undefined : (
+            <CurrentJuz key={`${sv.student.id}-${week}`} sv={sv} weeks={weeks} fromWeek={week} compact onError={setError} />
+          )
         }
       />
     </>

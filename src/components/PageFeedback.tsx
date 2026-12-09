@@ -1,8 +1,10 @@
-// TEMPORARY: per-page review feedback from the admin. To remove, delete this
+// TEMPORARY: per-page review feedback. Since 09/12/2026 anyone can send it
+// (staff, students, visitors; supabase/page-feedback-open.sql); only staff
+// read it and only the admin deletes it. To remove, delete this
 // file and src/styles/page-feedback.css, drop <PageFeedback /> from App.tsx,
 // and run the drop statements at the top of supabase/page-feedback.sql.
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { formatUKDate } from '../lib/dates'
@@ -39,6 +41,8 @@ export default function PageFeedback() {
   const [draft, setDraft] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [name, setName] = useState('')
+  const [sent, setSent] = useState(false)
 
   const token = session?.token
 
@@ -55,22 +59,27 @@ export default function PageFeedback() {
   useEffect(() => {
     setItems([])
     setDraft('')
+    setSent(false)
     void load()
   }, [load])
 
-  // The login page has its own way in, so don't send people from there to itself.
-  if (!session && pathname === '/staff/login') return null
-
   async function add(e: FormEvent) {
     e.preventDefault()
-    if (!token || !draft.trim()) return
+    if (!draft.trim()) return
     setSaving(true)
+    setError(null)
     try {
-      await rpc('admin_add_page_feedback', { p_token: token, p_page: page, p_message: draft })
+      await rpc('add_page_feedback', { p_token: token ?? null, p_page: page, p_message: draft, p_name: token ? null : name })
       setDraft('')
+      setSent(true)
       await load()
     } catch (err) {
-      setError((err as Error).message)
+      const msg = (err as Error).message
+      setError(
+        /could not find the function|schema cache/i.test(msg)
+          ? 'Feedback needs supabase/page-feedback-open.sql to be run in Supabase first.'
+          : msg,
+      )
     } finally {
       setSaving(false)
     }
@@ -99,12 +108,7 @@ export default function PageFeedback() {
           </div>
 
           {!session ? (
-            <p className="pf__empty">
-              <Link to="/staff/login" state={{ from: pathname }}>
-                Log in as staff
-              </Link>{' '}
-              to see or add feedback on this page.
-            </p>
+            <p className="pf__empty">Tell us what works, what doesn't, or what you'd like on this page.</p>
           ) : items.length === 0 ? (
             <p className="pf__empty">No feedback on this page yet.</p>
           ) : (
@@ -127,20 +131,33 @@ export default function PageFeedback() {
             </ul>
           )}
 
-          {isAdmin && (
-            <form onSubmit={add} className="pf__form">
-              <textarea
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                placeholder="Add feedback about this page…"
-                maxLength={2000}
-                rows={3}
+          <form onSubmit={add} className="pf__form">
+            {!session && (
+              <input
+                className="pf__name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Your name (optional)"
+                maxLength={80}
+                aria-label="Your name (optional)"
               />
-              <button type="submit" className="btn btn-primary btn-sm" disabled={saving || !draft.trim()}>
-                {saving ? 'Saving…' : 'Add feedback'}
-              </button>
-            </form>
-          )}
+            )}
+            <textarea
+              value={draft}
+              onChange={(e) => {
+                setDraft(e.target.value)
+                setSent(false)
+              }}
+              placeholder="Add feedback about this page…"
+              aria-label="Your feedback"
+              maxLength={2000}
+              rows={3}
+            />
+            <button type="submit" className="btn btn-primary btn-sm" disabled={saving || !draft.trim()}>
+              {saving ? 'Sending…' : 'Send feedback'}
+            </button>
+            {sent && <p className="pf__sent">Thank you, your feedback has been sent.</p>}
+          </form>
 
           {error && <p className="field-error">{error}</p>}
         </div>

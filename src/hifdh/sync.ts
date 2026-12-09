@@ -18,6 +18,8 @@ interface QueuedWrite {
 
 const STORE_KEY = 'hifdh_pending_writes'
 const CHANGE_EVENT = 'hifdh:pending-changed'
+/** Fired when the server refused a saved change, so the screen can reload what is really saved. */
+export const REJECTED_EVENT = 'hifdh:write-rejected'
 
 function load(): QueuedWrite[] {
   try {
@@ -48,6 +50,12 @@ export function lastSyncError(): string | null {
   return lastError
 }
 
+/** Clears the last error once the person has seen it. */
+export function clearSyncError() {
+  lastError = null
+  window.dispatchEvent(new Event(CHANGE_EVENT))
+}
+
 /** Tries the write now; if offline, queues it. Resolves 'saved' or 'queued'; rejects on a real server error. */
 export async function queueWrite(key: string, fn: string, args: Record<string, unknown>): Promise<'saved' | 'queued'> {
   // Anything queued for the same box must not overwrite this newer value later.
@@ -58,6 +66,7 @@ export async function queueWrite(key: string, fn: string, args: Record<string, u
   }
   try {
     await rpc(fn, args)
+    if (lastError) clearSyncError()
     return 'saved'
   } catch (e) {
     if (e instanceof NetworkError) {
@@ -83,6 +92,9 @@ export async function flush(): Promise<void> {
         if (e instanceof NetworkError) break
         // The server refused it (e.g. login expired): drop it so the queue can move on, and say so.
         lastError = e instanceof Error ? e.message : 'A saved change could not be sent.'
+        save(memoryQueue.filter((w) => w !== next))
+        window.dispatchEvent(new Event(REJECTED_EVENT))
+        continue
       }
       save(memoryQueue.filter((w) => w !== next))
     }
@@ -92,15 +104,45 @@ export async function flush(): Promise<void> {
 }
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('online', () => void flush())
-  window.setInterval(() => void flush(), 20000)
+  // Feedback 09/12/2026: entries typed with a weak signal in class stayed on
+  // the teacher's phone. Try again often, and the moment the phone gets
+  // signal or the page comes back into view.
+  const retry = () => void flush()
+  window.addEventListener('online', retry)
+  window.addEventListener('focus', retry)
+  window.addEventListener('pageshow', retry)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') retry()
+  })
+  window.setInterval(retry, 5000)
+  // On a computer, warn before closing the page with entries still to send.
+  window.addEventListener('beforeunload', (e) => {
+    if (memoryQueue.length > 0) {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+  })
 }
 
 /** Number of changes waiting to be sent, kept up to date. */
-export function usePendingWrites(): { pending: number; error: string | null } {
-  const [state, setState] = useState({ pending: pendingCount(), error: lastSyncError() })
+export function usePendingWrites(): {
+  pending: number
+  error: string | null
+  online: boolean
+} {
+  const isOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false
+  const [state, setState] = useState({
+    pending: pendingCount(),
+    error: lastSyncError(),
+    online: isOnline(),
+  })
   useEffect(() => {
-    const update = () => setState({ pending: pendingCount(), error: lastSyncError() })
+    const update = () =>
+      setState({
+        pending: pendingCount(),
+        error: lastSyncError(),
+        online: isOnline(),
+      })
     window.addEventListener(CHANGE_EVENT, update)
     window.addEventListener('online', update)
     window.addEventListener('offline', update)
