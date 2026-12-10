@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildTermView } from './model'
 import type { Line, Week } from './rules'
 import type { TermPayload } from './types'
-import { isWeekFilled, isWeekRecorded, weekSummaryColour } from './weekly'
+import { isWeekFilled, isWeekRecorded, teacherCanEditWeek, weekSummaryColour } from './weekly'
 
 // Feedback 09/12/2026: "Done" on the Weekly Record and the Overview colours.
 
@@ -113,5 +113,24 @@ describe('Overview week colour', () => {
   it('shows a test due in a test week until it is marked', () => {
     expect(weekSummaryColour(studentWith([]), 9)).toBe('test-due')
     expect(weekSummaryColour(studentWith([result('nh', 9, '2'), result('prev', 9, 'Y'), result('tests', 9, 'Pass')]), 9)).toBe('test-pass')
+  })
+})
+
+describe('which weeks a teacher can change (feedback 10/12/2026)', () => {
+  // Week 8 is Tue 1 Dec, week 9 is Tue 8 Dec 2026.
+  it('opens a week from its class day until 2 days after it', () => {
+    expect(teacherCanEditWeek(weeks, 9, '2026-12-08')).toBe(true)
+    expect(teacherCanEditWeek(weeks, 8, '2026-12-03')).toBe(true)
+    expect(teacherCanEditWeek(weeks, 8, '2026-12-04')).toBe(false)
+  })
+
+  it('keeps earlier and future weeks closed', () => {
+    expect(teacherCanEditWeek(weeks, 7, '2026-12-08')).toBe(false)
+    expect(teacherCanEditWeek(weeks, 10, '2026-12-08')).toBe(false)
+  })
+
+  it('keeps week 1 closed before its class day', () => {
+    expect(teacherCanEditWeek(weeks, 1, '2026-10-12')).toBe(false)
+    expect(teacherCanEditWeek(weeks, 1, '2026-10-13')).toBe(true)
   })
 })

@@ -3,7 +3,7 @@
  * for each line (never "no target"), the overall target and term progress.
  */
 import type { StudentView } from './model'
-import { isRevisionLine, isTestText, parsePages, type CellColour, type Line, type WeekCell } from './rules'
+import { isRevisionLine, isTestText, parsePages, type CellColour, type Line, type Week, type WeekCell } from './rules'
 
 const fmt = (n: number) => String(Math.round(n * 100) / 100)
 
@@ -160,4 +160,30 @@ export function weekSummaryColour(sv: StudentView, week: number): CellColour {
   if (!isWeekFilled(sv, week)) return 'none'
   if (colours.includes('test-pass')) return 'test-pass'
   return colours.length > 0 ? 'green' : 'none'
+}
+
+/** Days after a class that teachers can still change that week (feedback 10/12/2026). */
+export const TEACHER_GRACE_DAYS = 2
+
+function addDays(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+/**
+ * Feedback 10/12/2026: some entries went into a previous week by mistake. A
+ * teacher can change a week from its class day until 2 days after it (a late
+ * test, catching up the next day); any other week is read only for them. The
+ * admin can change any week. The database checks the same rule
+ * (hifdh-week-lock.sql).
+ */
+export function teacherCanEditWeek(weeks: Week[], week: number, today: string): boolean {
+  const w = weeks.find((x) => x.week_number === week)
+  return !!w && w.class_date <= today && today <= addDays(w.class_date, TEACHER_GRACE_DAYS)
+}
+
+/** The last day a teacher can change a week, e.g. to say "open until 10/12/2026". */
+export function teacherEditUntil(week: Week): string {
+  return addDays(week.class_date, TEACHER_GRACE_DAYS)
 }

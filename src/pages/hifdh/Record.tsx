@@ -6,14 +6,24 @@ import { formatUKDate } from '../../lib/dates'
 import { friendlySqlError, staffOwnRevision } from '../../hifdh/api'
 import { colourClass, SyncStrip } from '../../hifdh/components'
 import type { StudentView } from '../../hifdh/model'
+import type { Week } from '../../hifdh/rules'
 import { CurrentJuz, entryColour } from '../../hifdh/StaffCells'
 import { currentWeekNumber, isRevisionLine } from '../../hifdh/rules'
 import { useTerm } from '../../hifdh/TermContext'
 import WeekScreen from '../../hifdh/WeekScreen'
-import { isWeekRecorded, testThisWeek } from '../../hifdh/weekly'
+import { isWeekRecorded, teacherCanEditWeek, teacherEditUntil, testThisWeek } from '../../hifdh/weekly'
 import { Icon, PageHead } from '../../ui'
 
 type Show = 'all' | 'todo' | 'done'
+
+/**
+ * Feedback 10/12/2026: the Weekly Record always opens on this week's class.
+ * A week picked by hand lasts only while you stay on the Weekly Record, and
+ * is forgotten when the page has been out of view for half an hour (a phone
+ * reopening last week's page).
+ */
+let weekPicked = false
+const FORGET_WEEK_AFTER_MS = 30 * 60 * 1000
 
 /**
  * T2 / T10: the Weekly Record. A list of students for the week; tapping a
@@ -47,6 +57,42 @@ export default function Record() {
   }
 
   const open = openId ? view?.byId.get(openId) : undefined
+  const current = weeks.length ? currentWeekNumber(weeks, today) : null
+
+  function pickWeek(w: number, replace = true) {
+    weekPicked = true
+    setQuery({ w }, replace)
+  }
+
+  // Feedback 10/12/2026: open on this week, not on a week left in the address from last time.
+  useEffect(() => {
+    if (!weekPicked && params.has('w')) {
+      const p = new URLSearchParams(params)
+      p.delete('w')
+      setParams(p, { replace: true })
+    }
+    let hiddenAt = 0
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') hiddenAt = Date.now()
+      else if (hiddenAt && Date.now() - hiddenAt > FORGET_WEEK_AFTER_MS) {
+        weekPicked = false
+        setParams(
+          (prev) => {
+            const p = new URLSearchParams(prev)
+            p.delete('w')
+            return p
+          },
+          { replace: true },
+        )
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      weekPicked = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Feedback 09/12/2026: fetch the latest entries when a student or another week is opened, or the list is shown again.
   useEffect(() => refresh(), [refresh, openId, weekParam])
@@ -106,7 +152,15 @@ export default function Record() {
   const wk = weeks.find((w) => w.week_number === week)!
 
   if (open) {
-    return <StudentScreen sv={open} week={week} onBack={() => setQuery({ s: null })} onWeek={(w) => setQuery({ w }, true)} />
+    return (
+      <StudentScreen
+        sv={open}
+        week={week}
+        onBack={() => setQuery({ s: null })}
+        onWeek={(w) => pickWeek(w)}
+        onThisWeek={current !== null ? () => pickWeek(current) : undefined}
+      />
+    )
   }
 
   const done = view.students.filter((s) => isRecorded(s, week)).length
@@ -117,10 +171,14 @@ export default function Record() {
         `Week ${week} · ${formatUKDate(wk.class_date)}${wk.cancelled ? ' · no class this week' : ''} · ${done} of ${view.students.length} recorded`,
       )}
 
+      {current !== null && (
+        <WeekBand weeks={weeks} week={week} current={current} isAdmin={isAdmin} today={today} onGo={() => pickWeek(current)} />
+      )}
+
       <div className="rec-toolbar no-print">
         <div className="field">
           <label htmlFor="rec-week">Week</label>
-          <select id="rec-week" value={week} onChange={(e) => setQuery({ w: Number(e.target.value) }, true)}>
+          <select id="rec-week" value={week} onChange={(e) => pickWeek(Number(e.target.value))}>
             {weeks.map((w) => (
               <option key={w.week_number} value={w.week_number}>
                 Week {w.week_number} · {formatUKDate(w.class_date)}
@@ -212,15 +270,29 @@ function StudentRow({ sv, week, onOpen }: { sv: StudentView; week: number; onOpe
  * One student, one week: what the teacher fills in. No "More details"
  * (point 43): the full 10 weeks are on the student record page.
  */
-function StudentScreen({ sv, week, onBack, onWeek }: { sv: StudentView; week: number; onBack: () => void; onWeek: (w: number) => void }) {
+function StudentScreen({
+  sv,
+  week,
+  onBack,
+  onWeek,
+  onThisWeek,
+}: {
+  sv: StudentView
+  week: number
+  onBack: () => void
+  onWeek: (w: number) => void
+  onThisWeek?: () => void
+}) {
   const navigate = useNavigate()
   const { session, isAdmin } = useAuth()
-  const { boot, view, term, readOnly, saveResult, setAbsent, setWeekDone, saveWeekNote, reloadTerm } = useTerm()
+  const { boot, view, term, readOnly: classEnded, today, saveResult, setAbsent, setWeekDone, saveWeekNote, reloadTerm } = useTerm()
   const [error, setError] = useState<string | null>(null)
   // Post-live feedback 1: a teacher who is also a student writes their own revision here.
   const me = session?.teacher_id ? boot?.teachers.find((t) => t.id === session.teacher_id) : undefined
-  const own = !readOnly && !!me?.student_id && me.student_id === sv.student.id
+  const own = !classEnded && !!me?.student_id && me.student_id === sv.student.id
   const weeks = view?.payload.weeks ?? []
+  // Feedback 10/12/2026: teachers can change this week, or a week up to 2 days after its class; the admin any week.
+  const readOnly = classEnded || (!isAdmin && !teacherCanEditWeek(weeks, week, today))
   const wk = weeks.find((w) => w.week_number === week)
   if (!wk || !term) return null
 
@@ -246,7 +318,22 @@ function StudentScreen({ sv, week, onBack, onWeek }: { sv: StudentView; week: nu
               }
         }
         onWeekNote={(text) => saveWeekNote(sv.student.id, week, text)}
-        status={readOnly ? undefined : <SyncStrip term={term.name} />}
+        status={
+          classEnded ? undefined : (
+            <>
+              <WeekBand
+                weeks={weeks}
+                week={week}
+                current={currentWeekNumber(weeks, today)}
+                isAdmin={isAdmin}
+                today={today}
+                onGo={onThisWeek}
+                compact
+              />
+              {!readOnly && <SyncStrip term={term.name} />}
+            </>
+          )
+        }
         ownRevision={own}
         onRevision={
           own && session
@@ -262,11 +349,74 @@ function StudentScreen({ sv, week, onBack, onWeek }: { sv: StudentView; week: nu
         }
         onRecord={() => navigate(`/staff/student/${sv.student.id}`)}
         juzField={
-          readOnly ? undefined : (
+          classEnded ? undefined : (
             <CurrentJuz key={`${sv.student.id}-${week}`} sv={sv} weeks={weeks} fromWeek={week} compact onError={setError} />
           )
         }
       />
     </>
+  )
+}
+
+/**
+ * Feedback 10/12/2026: an amber band whenever the week shown is not this
+ * week's class, saying whether teachers can still change it.
+ */
+function WeekBand({
+  weeks,
+  week,
+  current,
+  isAdmin,
+  today,
+  onGo,
+  compact,
+}: {
+  weeks: Week[]
+  week: number
+  current: number
+  isAdmin: boolean
+  today: string
+  onGo?: () => void
+  compact?: boolean
+}) {
+  const shown = weeks.find((w) => w.week_number === week)
+  const cur = weeks.find((w) => w.week_number === current)
+  if (!shown || !cur) return null
+  const short = (w: Week) => `Week ${w.week_number} · ${formatUKDate(w.class_date).slice(0, 5)}`
+  const canEdit = teacherCanEditWeek(weeks, week, today)
+  if (week === current) {
+    // This week's class, but more than 2 days ago (or not yet held): say why teachers cannot change it.
+    if (canEdit) return null
+    const msg =
+      shown.class_date > today
+        ? `Teachers can fill in ${short(shown)} from its class day.`
+        : `Teachers could change ${short(shown)} until ${formatUKDate(teacherEditUntil(shown))}.`
+    return (
+      <div className={`week-band ${compact ? 'week-band--compact' : ''}`} role="status">
+        <span>
+          {msg} {isAdmin ? 'You can still change it.' : 'Ask the admin to change it.'}
+        </span>
+      </div>
+    )
+  }
+  const rule = canEdit
+    ? `Teachers can change it until ${formatUKDate(teacherEditUntil(shown))}.`
+    : isAdmin
+      ? 'Teachers can only look at this week; you can still change it.'
+      : 'This week is read only for teachers. Ask the admin to change it.'
+  return (
+    <div className={`week-band ${compact ? 'week-band--compact' : ''}`} role="status">
+      <span>
+        <b>
+          You're on {short(shown)}, not this week's class ({short(cur)}).
+        </b>{' '}
+        {rule}
+      </span>
+      {onGo && (
+        <button type="button" className="week-band__go" onClick={onGo}>
+          Go to this week →
+        </button>
+      )}
+    </div>
   )
 }
