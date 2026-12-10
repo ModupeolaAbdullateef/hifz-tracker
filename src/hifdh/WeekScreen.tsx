@@ -171,18 +171,28 @@ export default function WeekScreen(props: WeekScreenProps) {
             </div>
           )}
         </div>
-        {teacher && props.canAbsent ? (
-          <button
-            type="button"
-            className={`wk-absent ${absent ? 'is-on' : ''}`}
-            aria-pressed={absent}
-            onClick={() => run(() => props.onAbsent!(!absent))}
-          >
-            Absent
-          </button>
-        ) : (
-          absent && <span className="wk-absent is-on">Absent</span>
-        )}
+        {/* Feedback 10/12/2026: Mark as done sits just under Absent. */}
+        <div className="wk-actions">
+          {teacher && props.canAbsent ? (
+            <button
+              type="button"
+              className={`wk-absent ${absent ? 'is-on' : ''}`}
+              aria-pressed={absent}
+              onClick={() => run(() => props.onAbsent!(!absent))}
+            >
+              Absent
+            </button>
+          ) : (
+            absent && <span className="wk-absent is-on">Absent</span>
+          )}
+          {mode !== 'student' && !absent && (
+            <DoneBar
+              doneBy={sv.doneWeeks.get(w)}
+              done={sv.doneWeeks.has(w)}
+              onDone={props.onDone && ((d) => run(() => props.onDone!(d)))}
+            />
+          )}
+        </div>
         <div className="wk-progress" title="Pages memorised this term against this term's target">
           <span className="num">
             {progress.done} / {progress.target} pages
@@ -313,10 +323,6 @@ export default function WeekScreen(props: WeekScreenProps) {
             <p className="wk-empty">{mode === 'student' ? 'No note from your teacher this week.' : 'No note this week.'}</p>
           )}
         </Section>
-      )}
-
-      {mode !== 'student' && !absent && (
-        <DoneBar doneBy={sv.doneWeeks.get(w)} done={sv.doneWeeks.has(w)} onDone={props.onDone && ((d) => run(() => props.onDone!(d)))} />
       )}
     </div>
   )
@@ -610,13 +616,10 @@ function NoteBox({ initial, onSave }: { initial: string; onSave: (text: string) 
 function DoneBar({ done, doneBy, onDone }: { done: boolean; doneBy: string | null | undefined; onDone?: (done: boolean) => void }) {
   if (done) {
     return (
-      <div className="wk-done is-done">
-        <span>
-          <b>Done ✓</b>
-          {doneBy ? <small> · marked by {doneBy}</small> : null}
-        </span>
+      <div className="wk-done is-done" title={doneBy ? `Marked done by ${doneBy}` : undefined}>
+        <span className="wk-done__label">Done ✓</span>
         {onDone && (
-          <button type="button" className="btn btn-sm" onClick={() => onDone(false)}>
+          <button type="button" className="wk-done__undo" onClick={() => onDone(false)}>
             Undo
           </button>
         )}
@@ -625,11 +628,8 @@ function DoneBar({ done, doneBy, onDone }: { done: boolean; doneBy: string | nul
   }
   if (!onDone) return null
   return (
-    <div className="wk-done">
-      <button type="button" className="btn btn-primary wk-done__btn" onClick={() => onDone(true)}>
-        Mark as done
-      </button>
-      <small>Moves this student to Done for the week.</small>
-    </div>
+    <button type="button" className="wk-done__btn" onClick={() => onDone(true)}>
+      Mark as done
+    </button>
   )
 }
