@@ -172,7 +172,7 @@ export default function Record() {
   )
 }
 
-/** Feedback 09/12/2026: done only once New Hifdh and the previous pages are both filled in (or Absent). */
+/** Feedback 10/12/2026: done only once a teacher or the admin taps "Mark as done" (or the admin marks Absent). */
 const isRecorded = isWeekRecorded
 
 function StudentRow({ sv, week, onOpen }: { sv: StudentView; week: number; onOpen: () => void }) {
@@ -214,8 +214,8 @@ function StudentRow({ sv, week, onOpen }: { sv: StudentView; week: number; onOpe
  */
 function StudentScreen({ sv, week, onBack, onWeek }: { sv: StudentView; week: number; onBack: () => void; onWeek: (w: number) => void }) {
   const navigate = useNavigate()
-  const { session } = useAuth()
-  const { boot, view, term, readOnly, saveResult, setAbsent, saveWeekNote, reloadTerm } = useTerm()
+  const { session, isAdmin } = useAuth()
+  const { boot, view, term, readOnly, saveResult, setAbsent, setWeekDone, saveWeekNote, reloadTerm } = useTerm()
   const [error, setError] = useState<string | null>(null)
   // Post-live feedback 1: a teacher who is also a student writes their own revision here.
   const me = session?.teacher_id ? boot?.teachers.find((t) => t.id === session.teacher_id) : undefined
@@ -235,7 +235,16 @@ function StudentScreen({ sv, week, onBack, onWeek }: { sv: StudentView; week: nu
         onBack={onBack}
         onWeek={onWeek}
         onResult={(lineId, value) => saveResult(lineId, week, value)}
+        canAbsent={isAdmin}
         onAbsent={(on) => setAbsent(sv.student.id, week, on)}
+        onDone={
+          readOnly
+            ? undefined
+            : async (done) => {
+                await setWeekDone(sv.student.id, week, done)
+                if (done) onBack()
+              }
+        }
         onWeekNote={(text) => saveWeekNote(sv.student.id, week, text)}
         status={readOnly ? undefined : <SyncStrip term={term.name} />}
         ownRevision={own}

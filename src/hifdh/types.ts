@@ -115,6 +115,14 @@ export interface TermPayload {
   pairs: Pair[]
   notes: Note[]
   selfchecks: SelfCheck[]
+  /** Who a teacher or the admin has marked done, by week (hifdh-week-done.sql; staff only). */
+  done?: WeekDone[]
+}
+
+export interface WeekDone {
+  student_id: string
+  week: number
+  done_by: string | null
 }
 
 export interface Bootstrap {

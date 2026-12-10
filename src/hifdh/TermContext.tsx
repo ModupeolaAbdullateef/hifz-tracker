@@ -1,8 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { todayLondonISO } from '../lib/dates'
-import { absentRpcArgs, friendlySqlError, getBootstrap, getTermData, resultRpcArgs, setTargets as apiSetTargets, setWeekNote } from './api'
-import { buildTermView, patchAbsent, patchResult, patchTargets, patchWeekNote, type TermView } from './model'
+import {
+  absentRpcArgs,
+  weekDoneRpcArgs,
+  friendlySqlError,
+  getBootstrap,
+  getTermData,
+  resultRpcArgs,
+  setTargets as apiSetTargets,
+  setWeekNote,
+} from './api'
+import { buildTermView, patchAbsent, patchResult, patchTargets, patchWeekDone, patchWeekNote, type TermView } from './model'
 import { pendingCount, queueWrite, REJECTED_EVENT } from './sync'
 import type { Bootstrap, Group, Term, TermPayload } from './types'
 
@@ -29,6 +38,8 @@ interface TermContextValue {
   refresh: () => void
   saveResult: (lineId: string, week: number, value: string, note?: string | null, initials?: string | null) => Promise<void>
   setAbsent: (studentId: string, week: number, absent: boolean) => Promise<void>
+  /** Feedback 10/12/2026: "Mark as done" (or undo) for a student and week. */
+  setWeekDone: (studentId: string, week: number, done: boolean) => Promise<void>
   saveTargets: (lineId: string, field: 'plan' | 'override', items: { week: number; text: string | null }[]) => Promise<void>
   /** The teacher's note for a student and week (point 36). */
   saveWeekNote: (studentId: string, week: number, text: string) => Promise<void>
@@ -264,6 +275,21 @@ export function TermProvider({ children }: { children: ReactNode }) {
     [session, term, initials, by, showSaved],
   )
 
+  const setWeekDone = useCallback(
+    async (studentId: string, week: number, done: boolean) => {
+      if (!session || !term) return
+      writeSeq.current++
+      setPayload((p) => (p ? patchWeekDone(p, studentId, week, done, by) : p))
+      try {
+        await queueWrite(`done:${studentId}:${week}`, 'hf_set_week_done', weekDoneRpcArgs(session.token, term.id, studentId, week, done))
+      } catch (e) {
+        showSaved()
+        throw new Error(friendlySqlError(e, 'hifdh-week-done.sql'))
+      }
+    },
+    [session, term, by, showSaved],
+  )
+
   const saveTargets = useCallback(
     async (lineId: string, field: 'plan' | 'override', items: { week: number; text: string | null }[]) => {
       if (!session) return
@@ -315,6 +341,7 @@ export function TermProvider({ children }: { children: ReactNode }) {
     refresh,
     saveResult,
     setAbsent,
+    setWeekDone,
     saveTargets,
     saveWeekNote,
   }

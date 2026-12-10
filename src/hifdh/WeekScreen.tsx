@@ -53,6 +53,10 @@ export interface WeekScreenProps {
   juzField?: ReactNode
   /** The save status, kept in view under the week bar (feedback 09/12/2026). */
   status?: ReactNode
+  /** Feedback 10/12/2026: only the admin marks Absent; teachers see it read only. */
+  canAbsent?: boolean
+  /** Feedback 10/12/2026: "Mark as done" moves the student to Done; also used to undo. */
+  onDone?: (done: boolean) => Promise<void>
 }
 
 /** First part of a label: "New Hifdh - Juz 29 · 2 pages a week" -> "New Hifdh". */
@@ -167,7 +171,7 @@ export default function WeekScreen(props: WeekScreenProps) {
             </div>
           )}
         </div>
-        {teacher ? (
+        {teacher && props.canAbsent ? (
           <button
             type="button"
             className={`wk-absent ${absent ? 'is-on' : ''}`}
@@ -194,11 +198,13 @@ export default function WeekScreen(props: WeekScreenProps) {
         <p className="wk-msg">No class this week.</p>
       ) : absent ? (
         <p className="wk-msg">
-          {teacher
-            ? 'Marked absent: every item this week is recorded as Absent. Tap Absent again to undo.'
-            : mode === 'student'
-              ? 'You were marked absent this week.'
-              : 'Marked absent this week.'}
+          {teacher && props.canAbsent
+            ? 'Marked absent: every item this week is recorded as Absent, and the student counts as done. Tap Absent again to undo.'
+            : teacher
+              ? 'Marked absent by the admin: this student counts as done for the week.'
+              : mode === 'student'
+                ? 'You were marked absent this week.'
+                : 'Marked absent this week.'}
         </p>
       ) : (
         <>
@@ -307,6 +313,10 @@ export default function WeekScreen(props: WeekScreenProps) {
             <p className="wk-empty">{mode === 'student' ? 'No note from your teacher this week.' : 'No note this week.'}</p>
           )}
         </Section>
+      )}
+
+      {mode !== 'student' && !absent && (
+        <DoneBar doneBy={sv.doneWeeks.get(w)} done={sv.doneWeeks.has(w)} onDone={props.onDone && ((d) => run(() => props.onDone!(d)))} />
       )}
     </div>
   )
@@ -590,5 +600,36 @@ function NoteBox({ initial, onSave }: { initial: string; onSave: (text: string) 
         if (text.trim() !== initial.trim()) onSave(text)
       }}
     />
+  )
+}
+
+/**
+ * Feedback 10/12/2026: the student moves to Done only when a teacher or the
+ * admin taps this, however much is filled in. Undo puts them back in To do.
+ */
+function DoneBar({ done, doneBy, onDone }: { done: boolean; doneBy: string | null | undefined; onDone?: (done: boolean) => void }) {
+  if (done) {
+    return (
+      <div className="wk-done is-done">
+        <span>
+          <b>Done ✓</b>
+          {doneBy ? <small> · marked by {doneBy}</small> : null}
+        </span>
+        {onDone && (
+          <button type="button" className="btn btn-sm" onClick={() => onDone(false)}>
+            Undo
+          </button>
+        )}
+      </div>
+    )
+  }
+  if (!onDone) return null
+  return (
+    <div className="wk-done">
+      <button type="button" className="btn btn-primary wk-done__btn" onClick={() => onDone(true)}>
+        Mark as done
+      </button>
+      <small>Moves this student to Done for the week.</small>
+    </div>
   )
 }

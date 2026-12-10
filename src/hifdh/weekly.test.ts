@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildTermView } from './model'
 import type { Line, Week } from './rules'
 import type { TermPayload } from './types'
-import { isWeekRecorded, weekSummaryColour } from './weekly'
+import { isWeekFilled, isWeekRecorded, weekSummaryColour } from './weekly'
 
 // Feedback 09/12/2026: "Done" on the Weekly Record and the Overview colours.
 
@@ -30,7 +30,7 @@ const result = (line_id: string, week: number, value: string) => ({
   updated_by: 'Teacher (SA)',
 })
 
-function studentWith(results: ReturnType<typeof result>[], absentWeek?: number) {
+function studentWith(results: ReturnType<typeof result>[], absentWeek?: number, doneWeeks: number[] = []) {
   const payload: TermPayload = {
     term: { id: 1, group_id: 1, name: 'Term 7', start_date: weeks[0].class_date, archived: false },
     weeks,
@@ -68,22 +68,24 @@ function studentWith(results: ReturnType<typeof result>[], absentWeek?: number) 
     pairs: [],
     notes: [],
     selfchecks: [],
+    done: doneWeeks.map((week) => ({ student_id: S, week, done_by: 'Teacher (SA)' })),
   }
   return buildTermView(payload, '2026-12-08').students[0]
 }
 
-describe('a student is done for the week (Weekly Record)', () => {
-  it('is not done after one entry', () => {
-    const sv = studentWith([result('nh', 8, '2')])
+describe('a student is done for the week (Weekly Record, feedback 10/12/2026)', () => {
+  it('stays in To do with everything filled in until someone taps Mark as done', () => {
+    const sv = studentWith([result('nh', 8, '2'), result('prev', 8, 'Y')])
+    expect(isWeekFilled(sv, 8)).toBe(true)
     expect(isWeekRecorded(sv, 8)).toBe(false)
   })
 
-  it('is done once New Hifdh and the previous pages are both filled in', () => {
-    const sv = studentWith([result('nh', 8, '2'), result('prev', 8, 'Y')])
-    expect(isWeekRecorded(sv, 8)).toBe(true)
+  it('is done once marked done, whatever is filled in', () => {
+    expect(isWeekRecorded(studentWith([], undefined, [8]), 8)).toBe(true)
+    expect(isWeekRecorded(studentWith([], undefined, [8]), 9)).toBe(false)
   })
 
-  it('is done when marked absent', () => {
+  it('is done when the admin marks them absent', () => {
     expect(isWeekRecorded(studentWith([], 8), 8)).toBe(true)
   })
 })

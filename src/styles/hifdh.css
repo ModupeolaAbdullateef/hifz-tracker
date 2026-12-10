@@ -1925,3 +1925,29 @@ body.rec-focus .content {
   margin-bottom: 0;
   border-radius: 0;
 }
+
+/* Feedback 10/12/2026: Mark as done */
+.wk-done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 1rem;
+  border-top: 1px solid var(--border, #e3e7ee);
+}
+.wk-done small {
+  color: var(--text-muted);
+}
+.wk-done__btn {
+  flex: 1 1 100%;
+  min-height: 48px;
+  font-size: 1rem;
+}
+.wk-done.is-done {
+  justify-content: space-between;
+  background: var(--good-soft);
+  color: var(--good);
+}
+.wk-done.is-done small {
+  color: var(--good);
+}

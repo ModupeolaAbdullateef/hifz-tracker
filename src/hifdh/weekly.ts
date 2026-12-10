@@ -98,10 +98,9 @@ export const revisionLines = (sv: StudentView) => sv.lines.filter((l) => isRevis
 export const newHifdhLine = (sv: StudentView) => sv.lines.find((l) => l.type === 'new_hifdh') ?? null
 
 /**
- * Feedback 09/12/2026: the items a teacher must fill in before a student
- * counts as done for the week: New Hifdh and the previous pages line (the
- * first two on the Weekly Record). A student with neither needs every item
- * the teacher marks.
+ * Feedback 09/12/2026: the items that make a week complete: New Hifdh and the
+ * previous pages line (the first two on the Weekly Record). A student with
+ * neither needs every item the teacher marks.
  */
 export function requiredLines(sv: StudentView): Line[] {
   const first = [newHifdhLine(sv), prevLine(sv)].filter((l): l is Line => !!l && l.has_done)
@@ -109,11 +108,20 @@ export function requiredLines(sv: StudentView): Line[] {
   return sv.lines.filter((l) => l.has_done && !isRevisionLine(l) && l.type !== 'juz_tests' && l.type !== 'planned_pages')
 }
 
-/** True once the teacher has filled in the required items for the week, or marked the student absent. */
-export function isWeekRecorded(sv: StudentView, week: number): boolean {
+/** True once the required items for the week are filled in, or the student is absent (used for the Overview colour). */
+export function isWeekFilled(sv: StudentView, week: number): boolean {
   if (sv.absentWeeks.has(week)) return true
   const required = requiredLines(sv)
   return required.length > 0 && required.every((l) => !!sv.cells.get(l.id)?.find((c) => c.week === week)?.result)
+}
+
+/**
+ * Feedback 10/12/2026: a student is in Done only once a teacher or the admin
+ * taps "Mark as done", or the admin marks them absent. Filling in the items
+ * alone leaves them in To do.
+ */
+export function isWeekRecorded(sv: StudentView, week: number): boolean {
+  return sv.absentWeeks.has(week) || sv.doneWeeks.has(week)
 }
 
 /**
@@ -149,7 +157,7 @@ export function weekSummaryColour(sv: StudentView, week: number): CellColour {
   if (colours.includes('test-fail')) return 'test-fail'
   if (colours.includes('amber')) return 'amber'
   if (cells.some((c) => c.isTest && !c.result)) return 'test-due'
-  if (!isWeekRecorded(sv, week)) return 'none'
+  if (!isWeekFilled(sv, week)) return 'none'
   if (colours.includes('test-pass')) return 'test-pass'
   return colours.length > 0 ? 'green' : 'none'
 }

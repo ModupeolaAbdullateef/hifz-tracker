@@ -387,6 +387,15 @@ export const studentRevision = (link: string, pin: string, lineId: string, week:
 export const staffOwnRevision = (token: string, lineId: string, week: number, text: string) =>
   rpc<void>('hf_staff_own_revision', { p_token: token, p_line_id: lineId, p_week: week, p_text: text })
 
+/** Feedback 10/12/2026: a teacher or the admin marks a student done for the week (hifdh-week-done.sql). */
+export const weekDoneRpcArgs = (token: string, termId: number, studentId: string, week: number, done: boolean) => ({
+  p_token: token,
+  p_term_id: termId,
+  p_student_id: studentId,
+  p_week: week,
+  p_done: done,
+})
+
 export const setWeekNote = (token: string, termId: number, studentId: string, week: number, text: string) =>
   rpc<void>('hf_set_week_note', { p_token: token, p_term_id: termId, p_student_id: studentId, p_week: week, p_text: text })
 

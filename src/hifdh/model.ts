@@ -35,6 +35,8 @@ export interface StudentView {
   revisionText: Map<string, string>
   /** The teacher's note for each week of this term (point 36). */
   weekNotes: Map<number, Note>
+  /** Weeks a teacher or the admin marked done, and who marked them (feedback 10/12/2026). */
+  doneWeeks: Map<number, string | null>
 }
 
 export interface TermView {
@@ -68,6 +70,7 @@ export function buildTermView(payload: TermPayload, today: string): TermView {
     payload.selfchecks.filter((c) => c.text?.trim()).map((c) => [selfCheckKey(c.line_id, c.week), c.text!.trim()] as const),
   )
   const notesByStudent = groupBy(payload.notes, (n) => n.student_id)
+  const doneByStudent = groupBy(payload.done ?? [], (d) => d.student_id)
 
   const students = payload.students.map((student) => {
     const lines = [...(linesByStudent.get(student.id) ?? [])].sort((a, b) => a.sort_order - b.sort_order)
@@ -113,13 +116,10 @@ export function buildTermView(payload: TermPayload, today: string): TermView {
       today,
     })
     const juzLine = lines.find((l) => l.type === 'juz')
-    const juz = juzByWeek(payload.weeks, juzLine ? targetsByLine.get(juzLine.id) ?? new Map() : new Map())
+    const juz = juzByWeek(payload.weeks, juzLine ? (targetsByLine.get(juzLine.id) ?? new Map()) : new Map())
     const pair =
-      payload.pairs.find((p) => p.members.some((m) => m.student_id === student.id || (m.is_me && payload.students.length === 1))) ??
-      null
-    const partners = pair
-      ? pair.members.filter((m) => m.student_id !== student.id && !m.is_me).map((m) => m.display_name)
-      : []
+      payload.pairs.find((p) => p.members.some((m) => m.student_id === student.id || (m.is_me && payload.students.length === 1))) ?? null
+    const partners = pair ? pair.members.filter((m) => m.student_id !== student.id && !m.is_me).map((m) => m.display_name) : []
     const studentNotes = notesByStudent.get(student.id) ?? []
     const weekNotes = new Map<number, Note>()
     for (const n of studentNotes) {
@@ -139,6 +139,7 @@ export function buildTermView(payload: TermPayload, today: string): TermView {
       selfChecked,
       revisionText,
       weekNotes,
+      doneWeeks: new Map((doneByStudent.get(student.id) ?? []).map((d) => [d.week, d.done_by] as const)),
     }
   })
 
@@ -174,6 +175,12 @@ export function patchResult(
     results.push({ line_id: lineId, week, value, initials, note, updated_by: by, updated_at: new Date().toISOString() })
   }
   return { ...p, results }
+}
+
+/** Marks a student done (or not) for a week (feedback 10/12/2026). */
+export function patchWeekDone(p: TermPayload, studentId: string, week: number, done: boolean, by: string): TermPayload {
+  const rest = (p.done ?? []).filter((d) => !(d.student_id === studentId && d.week === week))
+  return { ...p, done: done ? [...rest, { student_id: studentId, week, done_by: by }] : rest }
 }
 
 export function patchAbsent(
