@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { leftOff } from './carryOver'
 import type { TermPayload } from './types'
+
+// Only the sums are tested: no database connection (GitHub has no settings at this step).
+vi.mock('./api', () => ({}))
 
 const payload = (id: number, start: string, before: number, result: string): TermPayload =>
   ({
