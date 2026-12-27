@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import AdminGuard from '../../../components/AdminGuard'
 import { EmptyState, ErrorBanner, SuccessBanner } from '../../../components/LoadingAndEmpty'
 import { useAuth } from '../../../context/AuthContext'
@@ -8,14 +8,15 @@ import { useTerm } from '../../../hifdh/TermContext'
 import ClassDays from './ClassDays'
 import Breaks from './Breaks'
 import NewTerm from './NewTerm'
-import ReturningStudents from './ReturningStudents'
+import TermStudents from './TermStudents'
 
 /** A2: create and run 10-week terms for each group. */
 export default function Terms() {
   const { session } = useAuth()
-  const { group, terms, term, view, readOnly, selectTerm, reloadBoot, reloadTerm } = useTerm()
+  const { group, terms, term, view, today, readOnly, selectTerm, reloadBoot, reloadTerm } = useTerm()
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  const editRef = useRef<HTMLDivElement>(null)
 
   if (!group) return <EmptyState text="No class selected." />
   if (readOnly) return <EmptyState text={`${group.name} has ended. Reopen it on the Archive page to change its terms.`} />
@@ -32,14 +33,59 @@ export default function Terms() {
 
   return (
     <AdminGuard>
-      <NewTerm key={`new-${group.id}`} />
+      <div className="card">
+        <h2 className="mt-0">All {group.name} terms</h2>
+        {terms.length === 0 ? (
+          <p className="muted">No terms yet. Create the first one below.</p>
+        ) : (
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Term</th>
+                  <th>Starts</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {terms.map((t) => (
+                  <tr key={t.id}>
+                    <td>{t.id === term?.id ? <b>{t.name}</b> : t.name}</td>
+                    <td>{formatUKDate(t.start_date)}</td>
+                    <td>{t.archived ? 'Ended' : t.start_date > today ? 'Not started' : 'Current'}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        aria-label={`Edit ${t.name}`}
+                        onClick={() => {
+                          setError(null)
+                          setMessage(null)
+                          selectTerm(t.id)
+                          editRef.current?.scrollIntoView({ behavior: 'smooth' })
+                        }}
+                      >
+                        {t.id === term?.id ? 'Edit (open below)' : 'Edit'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div ref={editRef} />
       {error && <ErrorBanner text={error} />}
       {message && <SuccessBanner text={message} />}
 
-      {term && view && (
+      {/* Only once this term's own dates have loaded, never the last term's. */}
+      {term && view?.payload.term.id === term.id && (
         <div className="card">
           <div className="flex-between flex-wrap gap-2">
-            <h2 className="mt-0">{term.name} · class dates</h2>
+            <h2 className="mt-0">Edit {term.name}</h2>
             <div className="flex gap-2">
               <button
                 className="btn btn-ghost btn-sm"
@@ -47,11 +93,13 @@ export default function Terms() {
                   run(async () => {
                     if (!session) return
                     await updateTerm(session.token, term.id, null, !term.archived)
+                    selectTerm(term.id)
                     await reloadBoot()
+                    setMessage(term.archived ? `${term.name} is open again.` : `${term.name} has ended. Nothing was deleted, and you can reopen it.`)
                   })
                 }
               >
-                {term.archived ? 'Make current again' : 'Move to history'}
+                {term.archived ? 'Reopen this term' : 'End this term'}
               </button>
               <button
                 className="btn btn-ghost btn-sm"
@@ -80,6 +128,11 @@ export default function Terms() {
             }
           />
           <p className="field-hint">
+            {term.archived
+              ? 'This term has ended. Its records are all kept and can still be changed.'
+              : 'Ending a term marks it as ended and takes it off the home page. Nothing is deleted, and you can reopen it at any time.'}
+          </p>
+          <p className="field-hint">
             A week counts as passed from the day after its class date. Change a date, or cancel a week (e.g. a holiday) and then add its
             replacement date so the term still has 10 classes.
           </p>
@@ -101,6 +154,7 @@ export default function Terms() {
                     </td>
                     <td>
                       <input
+                        key={w.class_date}
                         type="date"
                         defaultValue={w.class_date}
                         aria-label={`Week ${w.week_number} date`}
@@ -168,33 +222,13 @@ export default function Terms() {
         </div>
       )}
 
-      {term && <ReturningStudents key={term.id} term={term} />}
+      {term && <TermStudents key={`students-${term.id}`} term={term} />}
+
+      <NewTerm key={`new-${group.id}`} />
 
       <ClassDays group={group} />
 
       <Breaks />
-
-      <div className="card">
-        <h2 className="mt-0">All {group.name} terms</h2>
-        {terms.length === 0 ? (
-          <p className="muted">No terms yet.</p>
-        ) : (
-          <ul>
-            {terms.map((t) => (
-              <li key={t.id}>
-                <button className="btn btn-ghost btn-sm" onClick={() => selectTerm(t.id)}>
-                  {t.name}
-                </button>{' '}
-                <span className="muted">
-                  starts {formatUKDate(t.start_date)}
-                  {t.archived ? ' · history' : ''}
-                  {t.id === term?.id ? ' · selected' : ''}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
     </AdminGuard>
   )
 }

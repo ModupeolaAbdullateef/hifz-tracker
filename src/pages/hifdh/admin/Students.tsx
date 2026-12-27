@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import AdminGuard from '../../../components/AdminGuard'
 import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../../components/LoadingAndEmpty'
 import { useAuth } from '../../../context/AuthContext'
@@ -11,19 +11,19 @@ import {
   undoAddStudent,
   DEC_SQL,
   friendlySqlError,
-  upsertStudent,
 } from '../../../hifdh/api'
+import { addToTerm } from '../../../hifdh/carryOver'
 import { copyText, studentLink } from '../../../hifdh/components'
 import { compareNames } from '../../../hifdh/rules'
 import { useTerm } from '../../../hifdh/TermContext'
-import { DEFAULT_TEMPLATE_LABELS, LINE_TEMPLATES, type AdminStudent } from '../../../hifdh/types'
+import type { AdminStudent } from '../../../hifdh/types'
 import { Dialog, Icon } from '../../../ui'
 import RemoveStudents, { type RemoveAction } from './RemoveStudents'
 import StudentForm, { NewStudentCard, type CreatedStudent } from './StudentForm'
 
 export default function Students() {
   const { session } = useAuth()
-  const { group, term, reloadTerm } = useTerm()
+  const { group, term, today, reloadTerm } = useTerm()
   const [students, setStudents] = useState<AdminStudent[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -78,18 +78,12 @@ export default function Students() {
   async function enrol(s: AdminStudent) {
     if (!session || !term || !group) return
     await run(async () => {
-      await upsertStudent(session.token, {
-        id: s.id,
-        groupId: group.id,
-        code: s.code,
-        displayName: s.display_name,
-        notes: s.notes,
-        termId: term.id,
-        pagesBefore: null,
-        startingJuz: null,
-        lines: LINE_TEMPLATES.filter((t) => DEFAULT_TEMPLATE_LABELS.includes(t.label)),
-      })
-      setMessage(`${s.display_name} added to ${term.name} with the standard lines.`)
+      await addToTerm(session.token, term, [s], today)
+      setMessage(
+        s.term_ids.length
+          ? `${s.display_name} added to ${term.name}, with their pages, juz, lines and revision plan.`
+          : `${s.display_name} added to ${term.name} with the standard lines.`,
+      )
       await Promise.all([load(), reloadTerm()])
     })
   }
@@ -334,7 +328,10 @@ export default function Students() {
 /** A3: "Add a Student" (its own menu button). */
 export function AddStudent() {
   const { session } = useAuth()
-  const { group, reloadTerm } = useTerm()
+  const { group, term, reloadTerm } = useTerm()
+  const navigate = useNavigate()
+  // Back to the page they came from (Students or Terms).
+  const goBack = () => (window.history.length > 1 ? navigate(-1) : navigate('/staff/admin/students'))
   const [error, setError] = useState<string | null>(null)
   const [students, setStudents] = useState<AdminStudent[]>([])
   const [created, setCreated] = useState<CreatedStudent | null>(null)
@@ -358,10 +355,16 @@ export function AddStudent() {
   return (
     <AdminGuard>
       <div className="card">
-        <h2 className="mt-0">Add a student to {group.name}</h2>
+        <div className="flex-between flex-wrap gap-2">
+          <h2 className="mt-0">Add a new student to {group.name}{term ? ` · ${term.name}` : ''}</h2>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={goBack}>
+            ← Back
+          </button>
+        </div>
         <StudentForm
           key={formKey}
           students={students}
+          onCancel={goBack}
           onDone={({ created: c, message: m }) => {
             setCreated(c ?? null)
             setError(null)

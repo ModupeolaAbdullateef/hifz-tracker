@@ -146,7 +146,7 @@ export default function Archive() {
         )}
         <p className="field-hint">
           Students from an ended class can join a new term with their ID and history: open that term on the Terms page and use
-          “Returning students”.
+          “Add from previous terms”.
         </p>
       </div>
 

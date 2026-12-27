@@ -2,15 +2,9 @@ import { useEffect, useState } from 'react'
 import { ErrorBanner, LoadingState, SuccessBanner } from '../../../components/LoadingAndEmpty'
 import { useAuth } from '../../../context/AuthContext'
 import { DEC_SQL, friendlySqlError, getTermData, startTerm } from '../../../hifdh/api'
+import { lastJuz } from '../../../hifdh/carryOver'
 import { buildTermView, type StudentView } from '../../../hifdh/model'
 import { useTerm } from '../../../hifdh/TermContext'
-
-/** The last juz set in a term: where the student starts the next one. */
-function lastJuz(sv: StudentView): number | null {
-  let juz: number | null = null
-  for (const j of sv.juz.values()) juz = j ?? juz
-  return juz
-}
 
 /**
  * A2 and point 52: a new term. The admin ticks who is continuing from the
@@ -136,7 +130,7 @@ export default function NewTerm() {
               <p className="field-hint">
                 Each student takes their lines, current juz and the total shown here into the new term. Results and weekly targets are not
                 copied. Create the term once the last class has been filled in, so the totals are complete. Students marked left are not
-                listed; bring them back under Returning students.
+                listed; add them afterwards with “Add from previous terms”.
               </p>
             </fieldset>
           ))}

@@ -70,9 +70,10 @@ Staff stay logged in on a device for 12 hours.
   the teachers of the class selected at the top.
 - **Archive**: end a class (with its end date) so only the admin can open it,
   read-only, with print and export; reopen it, or add a new class.
-- **Terms › Returning students**: bring back students from an ended class or
-  marked left, with their original ID, history, current juz, total pages
-  memorised and revision plan.
+- **Terms**: edit any term from the list; see who is in it, add a new student,
+  or "Add from previous terms" (active, left, archived or from an ended class)
+  with their original ID, history, lines, current juz, total pages memorised
+  and revision plan. "End this term" deletes nothing and can be undone.
 - **Codes** (type the admin code again to see and change every login code), **Audit** (every change, with undo), **Export**
   (Excel, or PDF via Print), plus Tips, Docs and Enquiries.
 
