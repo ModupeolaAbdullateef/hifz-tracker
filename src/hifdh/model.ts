@@ -17,7 +17,7 @@ import {
   type TargetText,
   type WeekCell,
 } from './rules'
-import type { Note, Pair, TermPayload, TermStudent } from './types'
+import type { Note, Pair, PartnerCheck, TermPayload, TermStudent } from './types'
 
 export interface StudentView {
   student: TermStudent
@@ -35,6 +35,8 @@ export interface StudentView {
   revisionText: Map<string, string>
   /** The teacher's note for each week of this term (point 36). */
   weekNotes: Map<number, Note>
+  /** Point 55: the revision partner ticks, by week. */
+  partnerChecks: Map<number, PartnerCheck>
   /** Weeks a teacher or the admin marked done, and who marked them (feedback 10/12/2026). */
   doneWeeks: Map<number, string | null>
 }
@@ -90,6 +92,10 @@ export function buildTermView(payload: TermPayload, today: string): TermView {
         plannedAmount.set(week, parsePages(t.override ?? t.plan))
       }
     }
+    // With no planned pages, "2-3 pages a week" in the label is the target (9.3, point 15): met from 2 pages.
+    const nhLine = lines.find((l) => l.type === 'new_hifdh')
+    const weekly = /(\d+(?:\.\d+)?)(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*pages?\s*(?:a|per)\s*week/i.exec(nhLine?.label ?? '')
+    if (weekly) for (const w of payload.weeks) if (plannedAmount.get(w.week_number) == null) plannedAmount.set(w.week_number, Number(weekly[1]))
     for (const line of lines) {
       cells.set(
         line.id,
@@ -139,6 +145,7 @@ export function buildTermView(payload: TermPayload, today: string): TermView {
       selfChecked,
       revisionText,
       weekNotes,
+      partnerChecks: new Map((payload.partner_checks ?? []).filter((c) => c.student_id === student.id).map((c) => [c.week, c] as const)),
       doneWeeks: new Map((doneByStudent.get(student.id) ?? []).map((d) => [d.week, d.done_by] as const)),
     }
   })

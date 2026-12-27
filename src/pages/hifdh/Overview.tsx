@@ -1,9 +1,12 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { EmptyState } from '../../components/LoadingAndEmpty'
+import { useAuth } from '../../context/AuthContext'
 import { formatUKDate } from '../../lib/dates'
-import { AttendanceText, ColourLegend, colourClass, StatusText } from '../../hifdh/components'
+import { getJuzDone } from '../../hifdh/api'
+import { AttendanceText, colourClass, StatusText } from '../../hifdh/components'
 import type { StudentView } from '../../hifdh/model'
+import { juzInTest } from '../../hifdh/quran'
 import { currentWeekNumber } from '../../hifdh/rules'
 import { useTerm } from '../../hifdh/TermContext'
 import { weekSummaryColour } from '../../hifdh/weekly'
@@ -25,6 +28,27 @@ export default function Overview() {
   const navigate = useNavigate()
   // Feedback 09/12/2026: show the latest entries from every teacher when the Overview opens.
   useEffect(() => refresh(), [refresh])
+
+  // Point 49: juz complete on the Quran map, or passed in a test in any term.
+  const { session } = useAuth()
+  const [juzDone, setJuzDone] = useState<Map<string, number[]> | null>(null)
+  const termId = term?.id
+  useEffect(() => {
+    if (!session || !termId) return
+    let alive = true
+    setJuzDone(null)
+    getJuzDone(session.token, termId)
+      .then((rows) => {
+        if (!alive) return
+        setJuzDone(
+          new Map(rows.map((r) => [r.student_id, [...new Set([...r.juz, ...r.passed.flatMap(juzInTest)])].sort((a, b) => a - b)] as const)),
+        )
+      })
+      .catch(() => undefined) // Shown as a dash until hifdh-dec-2026.sql has been run.
+    return () => {
+      alive = false
+    }
+  }, [session, termId])
 
   if (!term || !view) return <EmptyState text="No term selected." />
   if (view.students.length === 0) return <EmptyState text="No students in this term yet." />
@@ -72,6 +96,7 @@ export default function Overview() {
                   <small>{formatUKDate(w.class_date).slice(0, 5)}</small>
                 </th>
               ))}
+              <th>Juz memorised</th>
               <th>Total memorised</th>
               <th>Expected by now</th>
               <th>Total projected</th>
@@ -98,6 +123,7 @@ export default function Overview() {
                     {w.cancelled ? '—' : weekSummaryText(sv, w.week_number)}
                   </td>
                 ))}
+                <td className="ov-juz">{juzDone?.get(sv.student.id)?.join(', ') || '—'}</td>
                 <td>{sv.totals.totalMemorised}</td>
                 <td>{sv.totals.expectedByNow}</td>
                 <td>{sv.totals.totalProjected}</td>
@@ -114,7 +140,15 @@ export default function Overview() {
         </table>
       </div>
       <div className="no-print">
-        <ColourLegend />
+        <div className="legend" aria-label="Colour key">
+          <span className="c-green">New Hifdh target met</span>
+          <span className="c-amber">Below target</span>
+          <span className="c-red">Absent</span>
+        </div>
+        <p className="field-hint">
+          Weeks are coloured by New Hifdh only. Total memorised, Expected by now and Total projected are in pages and include the pages
+          memorised before this term. Juz memorised lists each juz that is complete on the Quran map or passed in a test.
+        </p>
       </div>
     </div>
   )

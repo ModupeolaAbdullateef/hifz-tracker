@@ -4,7 +4,9 @@ import TipsMarquee from '../../components/TipsMarquee'
 import InterestForm from '../../components/InterestForm'
 import PublicLayout from '../../components/PublicLayout'
 import { getActiveTips } from '../../lib/api'
-import { getPublicGroups, type PublicGroup } from '../../hifdh/api'
+import { getPublicCalendar, getPublicCourses, getPublicGroups, type PublicGroup } from '../../hifdh/api'
+import type { Course, PublicCalendar } from '../../hifdh/types'
+import { formatUKDate } from '../../lib/dates'
 import { FAQS, HERO, HIGHLIGHTS, LESSONS } from '../../content/home'
 import type { Tip } from '../../lib/types'
 import { Icon, Panel, type IconName } from '../../ui'
@@ -12,6 +14,8 @@ import { Icon, Panel, type IconName } from '../../ui'
 export default function Home() {
   const [tips, setTips] = useState<Tip[]>([])
   const [groups, setGroups] = useState<PublicGroup[] | null>(null)
+  const [calendar, setCalendar] = useState<PublicCalendar | null>(null)
+  const [courses, setCourses] = useState<Course[]>([])
   const formRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -19,6 +23,9 @@ export default function Home() {
     getPublicGroups()
       .then((g) => setGroups(Array.isArray(g) ? g : []))
       .catch(() => setGroups([]))
+    // Points 61 and 62: left out of the page if they cannot be loaded.
+    getPublicCalendar().then(setCalendar).catch(() => undefined)
+    getPublicCourses().then(setCourses).catch(() => undefined)
   }, [])
 
   // The app uses HashRouter, so in-page #anchors would be read as routes: scroll directly instead.
@@ -84,6 +91,34 @@ export default function Home() {
         </div>
       </section>
 
+      {calendar && calendar.terms.length + calendar.breaks.length > 0 && (
+        <section className="section">
+          <Panel title="Term dates and breaks">
+            <div className="grid g2" style={{ alignItems: 'start' }}>
+              <DateList title="Terms" items={calendar.terms.map((t) => ({ ...t, name: `${t.group_name} · ${t.name}` }))} />
+              <DateList title="Breaks" items={calendar.breaks} />
+            </div>
+          </Panel>
+        </section>
+      )}
+
+      {courses.length > 0 && (
+        <section className="section">
+          <Panel title="Our other courses">
+            <div className="grid g3">
+              {courses.map((c) => (
+                <div className="feature" key={c.id}>
+                  <b>{c.name}</b>
+                  {c.status !== 'running' && <span className="pill pill-accent">{c.status === 'soon' ? 'Coming soon' : 'Finished'}</span>}
+                  {c.schedule && <p>{c.schedule}</p>}
+                  {c.summary && <p style={{ whiteSpace: 'pre-line' }}>{c.summary}</p>}
+                </div>
+              ))}
+            </div>
+          </Panel>
+        </section>
+      )}
+
       <section className="section grid g2" style={{ alignItems: 'start' }}>
         <Panel title="How the course works">
           <p className="muted" style={{ marginTop: -4 }}>
@@ -136,5 +171,24 @@ export default function Home() {
         </Panel>
       </section>
     </PublicLayout>
+  )
+}
+
+function DateList({ title, items }: { title: string; items: { id: number; name: string; start_date: string; end_date: string }[] }) {
+  if (items.length === 0) return null
+  return (
+    <div>
+      <span className="eyebrow">{title}</span>
+      <ul className="plain-list">
+        {items.map((i) => (
+          <li key={i.id}>
+            <b>{i.name}</b>
+            <span>
+              {formatUKDate(i.start_date)} to {formatUKDate(i.end_date)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }

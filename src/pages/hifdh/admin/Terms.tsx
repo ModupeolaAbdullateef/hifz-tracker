@@ -3,18 +3,17 @@ import AdminGuard from '../../../components/AdminGuard'
 import { EmptyState, ErrorBanner, SuccessBanner } from '../../../components/LoadingAndEmpty'
 import { useAuth } from '../../../context/AuthContext'
 import { formatUKDate } from '../../../lib/dates'
-import { createTerm, deleteTerm, updateTerm, updateWeek } from '../../../hifdh/api'
+import { addReplacement, DEC_SQL, deleteTerm, friendlySqlError, removeReplacement, updateTerm, updateWeek } from '../../../hifdh/api'
 import { useTerm } from '../../../hifdh/TermContext'
 import ClassDays from './ClassDays'
+import Breaks from './Breaks'
+import NewTerm from './NewTerm'
 import ReturningStudents from './ReturningStudents'
 
 /** A2: create and run 10-week terms for each group. */
 export default function Terms() {
   const { session } = useAuth()
   const { group, terms, term, view, readOnly, selectTerm, reloadBoot, reloadTerm } = useTerm()
-  const [name, setName] = useState('')
-  const [start, setStart] = useState('')
-  const [copyFrom, setCopyFrom] = useState<string>('latest')
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -27,60 +26,15 @@ export default function Terms() {
     try {
       await fn()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong.')
+      setError(friendlySqlError(e, DEC_SQL))
     }
   }
 
-  const latest = terms[0]
-
   return (
     <AdminGuard>
-      <div className="card">
-        <h2 className="mt-0">New {group.name} term</h2>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            void run(async () => {
-              if (!session) return
-              const from = copyFrom === 'none' ? null : copyFrom === 'latest' ? latest?.id ?? null : Number(copyFrom)
-              const id = await createTerm(session.token, group.id, name, start, from)
-              await reloadBoot()
-              selectTerm(id)
-              setName('')
-              setStart('')
-              setMessage(`Term created with 10 weekly classes.${from ? ' Every active student’s lines were copied (not results).' : ''}`)
-            })
-          }}
-        >
-          <div className="flex gap-3 flex-wrap">
-            <div className="field" style={{ flex: 2, minWidth: 200 }}>
-              <label htmlFor="tm-name">Name</label>
-              <input id="tm-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Spring 2027" required />
-            </div>
-            <div className="field">
-              <label htmlFor="tm-start">First class date</label>
-              <input id="tm-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} required />
-            </div>
-          </div>
-          <div className="field">
-            <label htmlFor="tm-copy">Students and lines</label>
-            <select id="tm-copy" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
-              {latest && <option value="latest">Copy every student’s lines from {latest.name}</option>}
-              {terms.slice(1).map((t) => (
-                <option key={t.id} value={t.id}>
-                  Copy from {t.name}
-                </option>
-              ))}
-              <option value="none">Start empty</option>
-            </select>
-          </div>
-          {error && <ErrorBanner text={error} />}
-          {message && <SuccessBanner text={message} />}
-          <button type="submit" className="btn btn-primary">
-            Create term
-          </button>
-        </form>
-      </div>
+      <NewTerm key={`new-${group.id}`} />
+      {error && <ErrorBanner text={error} />}
+      {message && <SuccessBanner text={message} />}
 
       {term && view && (
         <div className="card">
@@ -114,7 +68,21 @@ export default function Terms() {
               </button>
             </div>
           </div>
-          <p className="field-hint">A week counts as passed from the day after its class date. Change a date or cancel a week (e.g. a holiday).</p>
+          <RenameTerm
+            key={`${term.id}:${term.name}`}
+            name={term.name}
+            onSave={(next) =>
+              run(async () => {
+                await updateTerm(session!.token, term.id, next, null)
+                await reloadBoot()
+                setMessage(`${term.name} is now called ${next}. Its dates and records are unchanged.`)
+              })
+            }
+          />
+          <p className="field-hint">
+            A week counts as passed from the day after its class date. Change a date, or cancel a week (e.g. a holiday) and then add its
+            replacement date so the term still has 10 classes.
+          </p>
           <div className="data-table-wrap">
             <table className="data-table">
               <thead>
@@ -127,7 +95,10 @@ export default function Terms() {
               <tbody>
                 {view.payload.weeks.map((w) => (
                   <tr key={w.week_number}>
-                    <td>{w.week_number}</td>
+                    <td>
+                      {w.week_number}
+                      {w.replaces ? <div className="field-hint">Replaces week {w.replaces}</div> : null}
+                    </td>
                     <td>
                       <input
                         type="date"
@@ -157,6 +128,37 @@ export default function Terms() {
                       >
                         {w.cancelled ? 'No class (undo)' : 'Cancel this week'}
                       </button>
+                      {w.cancelled && !view.payload.weeks.some((x) => x.replaces === w.week_number) && (
+                        <ReplacementDate
+                          week={w.week_number}
+                          onSave={(date) =>
+                            run(async () => {
+                              const n = await addReplacement(session!.token, term.id, w.week_number, date)
+                              await reloadTerm()
+                              setMessage(
+                                n === w.week_number
+                                  ? `Week ${n} will now be held on ${formatUKDate(date)}.`
+                                  : `Week ${n} added on ${formatUKDate(date)} in place of week ${w.week_number}, with the same targets.`,
+                              )
+                            })
+                          }
+                        />
+                      )}
+                      {w.replaces ? (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() =>
+                            run(async () => {
+                              await removeReplacement(session!.token, term.id, w.week_number)
+                              await reloadTerm()
+                              setMessage(`Week ${w.week_number} removed.`)
+                            })
+                          }
+                        >
+                          Remove this date
+                        </button>
+                      ) : null}
                     </td>
                   </tr>
                 ))}
@@ -169,6 +171,8 @@ export default function Terms() {
       {term && <ReturningStudents key={term.id} term={term} />}
 
       <ClassDays group={group} />
+
+      <Breaks />
 
       <div className="card">
         <h2 className="mt-0">All {group.name} terms</h2>
@@ -192,5 +196,48 @@ export default function Terms() {
         )}
       </div>
     </AdminGuard>
+  )
+}
+
+/** Point 59: only the name changes. */
+function RenameTerm({ name, onSave }: { name: string; onSave: (name: string) => void }) {
+  const [text, setText] = useState(name)
+  const next = text.trim()
+  return (
+    <form
+      className="formrow"
+      onSubmit={(e) => {
+        e.preventDefault()
+        onSave(next)
+      }}
+    >
+      <div className="field">
+        <label htmlFor="tm-rename">Term name</label>
+        <input id="tm-rename" value={text} onChange={(e) => setText(e.target.value)} required />
+      </div>
+      <button type="submit" className="btn btn-secondary" disabled={!next || next === name}>
+        Rename
+      </button>
+    </form>
+  )
+}
+
+/** Point 60: the date a cancelled week will be held on instead. */
+function ReplacementDate({ week, onSave }: { week: number; onSave: (date: string) => void }) {
+  const [date, setDate] = useState('')
+  return (
+    <form
+      className="flex gap-1 flex-wrap"
+      style={{ marginTop: 6, alignItems: 'center' }}
+      onSubmit={(e) => {
+        e.preventDefault()
+        onSave(date)
+      }}
+    >
+      <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label={`Replacement date for week ${week}`} required />
+      <button type="submit" className="btn btn-secondary btn-sm">
+        Add replacement date
+      </button>
+    </form>
   )
 }

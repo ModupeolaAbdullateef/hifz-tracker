@@ -5,6 +5,10 @@ import type {
   AdminStudent,
   AuditEntry,
   Bootstrap,
+  Break,
+  Course,
+  PublicCalendar,
+  ReportBody,
   ReturningCandidate,
   StudentOpenPayload,
   TermPayload,
@@ -219,16 +223,6 @@ export const reorderLines = (token: string, lineIds: string[]) =>
 
 // ---------- Admin: terms, teachers, codes, partners ----------
 
-export const createTerm = (token: string, groupId: number, name: string, startDate: string, copyFrom: number | null) =>
-  rpc<number>('hf_create_term', {
-    p_token: token,
-    p_group_id: groupId,
-    p_name: name,
-    p_start_date: startDate,
-    p_weeks: 10,
-    p_copy_from: copyFrom,
-  })
-
 export const updateTerm = (token: string, termId: number, name: string | null, archived: boolean | null) =>
   rpc<void>('hf_update_term', { p_token: token, p_term_id: termId, p_name: name, p_archived: archived })
 
@@ -416,3 +410,86 @@ export const studentSetup = (
 
 export const ensureTestsLine = (token: string, termId: number, studentId: string) =>
   rpc<string>('hf_ensure_tests_line', { p_token: token, p_term_id: termId, p_student_id: studentId })
+
+// ---------- User stories 23/12/2026 (hifdh-dec-2026.sql) ----------
+
+export const DEC_SQL = 'hifdh-dec-2026.sql'
+
+/** Point 49: juz complete on the Quran map, and the tests passed in any term. */
+export const getJuzDone = (token: string, termId: number) =>
+  rpc<{ student_id: string; juz: number[]; passed: string[] }[]>('hf_juz_done', { p_token: token, p_term_id: termId })
+
+/** Point 52: a new term with only the students who are continuing. */
+export const startTerm = (
+  token: string,
+  groupId: number,
+  name: string,
+  startDate: string,
+  copyFrom: number | null,
+  students: { student_id: string; pages_before: number; juz: number | null }[],
+) =>
+  rpc<number>('hf_start_term', {
+    p_token: token,
+    p_group_id: groupId,
+    p_name: name,
+    p_start_date: startDate,
+    p_copy_from: copyFrom,
+    p_students: students,
+  })
+
+/** Point 60: returns the number of the week now held on that date. */
+export const addReplacement = (token: string, termId: number, week: number, date: string) =>
+  rpc<number>('hf_add_replacement', { p_token: token, p_term_id: termId, p_week: week, p_date: date })
+
+export const removeReplacement = (token: string, termId: number, week: number) =>
+  rpc<void>('hf_remove_replacement', { p_token: token, p_term_id: termId, p_week: week })
+
+/** Point 53: refused once anything is recorded for the student. */
+export const undoAddStudent = (token: string, studentId: string) =>
+  rpc<void>('hf_undo_add_student', { p_token: token, p_student_id: studentId })
+
+export const studentPartnerCheck = (link: string, pin: string, termId: number, week: number, iListened: boolean, partnerListened: boolean) =>
+  rpc<void>('hf_student_partner_check', {
+    p_link: link,
+    p_pin: pin,
+    p_term_id: termId,
+    p_week: week,
+    p_i_listened: iListened,
+    p_partner_listened: partnerListened,
+  })
+
+/** Point 57: no id adds a target; empty text removes it. */
+export const studentFocus = (link: string, pin: string, termId: number, week: number, id: string | null, text: string, times: number | null) =>
+  rpc<void>('hf_student_focus', { p_link: link, p_pin: pin, p_term_id: termId, p_week: week, p_id: id, p_text: text, p_times: times })
+
+export const getReport = (token: string, termId: number) =>
+  rpc<{ body: ReportBody | null; previous: ReportBody | null }>('hf_get_report', { p_token: token, p_term_id: termId })
+
+export const saveReport = (token: string, termId: number, body: ReportBody) =>
+  rpc<void>('hf_save_report', { p_token: token, p_term_id: termId, p_body: body })
+
+export const getPublicCalendar = () => rpc<PublicCalendar>('hf_public_calendar', {})
+
+export const getBreaks = (token: string) => rpc<Break[]>('hf_admin_breaks', { p_token: token })
+
+export const saveBreak = (token: string, id: number | null, name: string, start: string, end: string) =>
+  rpc<void>('hf_save_break', { p_token: token, p_id: id, p_name: name, p_start: start, p_end: end })
+
+export const deleteBreak = (token: string, id: number) => rpc<void>('hf_delete_break', { p_token: token, p_id: id })
+
+export const getPublicCourses = () => rpc<Course[]>('hf_public_courses', {})
+
+export const getCourses = (token: string) => rpc<Course[]>('hf_admin_courses', { p_token: token })
+
+export const saveCourse = (token: string, c: Omit<Course, 'id'> & { id: number | null }) =>
+  rpc<void>('hf_save_course', {
+    p_token: token,
+    p_id: c.id,
+    p_name: c.name,
+    p_summary: c.summary ?? '',
+    p_schedule: c.schedule ?? '',
+    p_status: c.status,
+    p_shown: c.shown,
+  })
+
+export const deleteCourse = (token: string, id: number) => rpc<void>('hf_delete_course', { p_token: token, p_id: id })

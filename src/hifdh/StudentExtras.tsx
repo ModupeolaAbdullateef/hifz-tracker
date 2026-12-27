@@ -505,10 +505,10 @@ export function TermRing({ sv }: { sv: StudentView }) {
   return (
     <Panel title="This term’s target">
       <div style={{ display: 'grid', placeItems: 'center' }}>
-        <Ring value={t.totalMemorised} target={t.totalProjected} label="Pages vs target" />
+        <Ring value={t.totalMemorised} target={t.totalProjected} label="Pages, all terms" />
       </div>
       <p className="field-hint" style={{ textAlign: 'center', marginBottom: 0 }}>
-        Expected by now: {t.expectedByNow} pages
+        Includes {Number(sv.student.pages_before ?? 0)} pages from before this term. Expected by now: {t.expectedByNow} pages
       </p>
     </Panel>
   )

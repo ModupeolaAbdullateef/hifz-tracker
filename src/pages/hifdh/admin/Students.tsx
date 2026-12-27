@@ -4,12 +4,13 @@ import AdminGuard from '../../../components/AdminGuard'
 import { EmptyState, ErrorBanner, LoadingState, SuccessBanner } from '../../../components/LoadingAndEmpty'
 import { useAuth } from '../../../context/AuthContext'
 import {
-  deleteStudent,
   exportStudentData,
   getAdminStudents,
-  removeEnrolment,
   resetPin,
   setStudentStatus,
+  undoAddStudent,
+  DEC_SQL,
+  friendlySqlError,
   upsertStudent,
 } from '../../../hifdh/api'
 import { copyText, studentLink } from '../../../hifdh/components'
@@ -17,6 +18,7 @@ import { compareNames } from '../../../hifdh/rules'
 import { useTerm } from '../../../hifdh/TermContext'
 import { DEFAULT_TEMPLATE_LABELS, LINE_TEMPLATES, type AdminStudent } from '../../../hifdh/types'
 import { Dialog, Icon } from '../../../ui'
+import RemoveStudents, { type RemoveAction } from './RemoveStudents'
 import StudentForm, { NewStudentCard, type CreatedStudent } from './StudentForm'
 
 export default function Students() {
@@ -29,6 +31,11 @@ export default function Students() {
   const [editing, setEditing] = useState<AdminStudent | null>(null)
   const [showPin, setShowPin] = useState<Set<string>>(new Set())
   const [filter, setFilter] = useState('')
+  const [ticked, setTicked] = useState<Set<string>>(new Set())
+  const [removing, setRemoving] = useState<{ action: RemoveAction; list: AdminStudent[] } | null>(null)
+  const closeRemoving = useCallback(() => setRemoving(null), [])
+  // Another class: nobody ticked there by mistake.
+  useEffect(() => setTicked(new Set()), [group?.id])
 
   const load = useCallback(async () => {
     if (!session || !group) return
@@ -52,6 +59,9 @@ export default function Students() {
       .filter((s) => !q || s.display_name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q))
       .sort((a, b) => compareNames(a.display_name, b.display_name))
   }, [students, filter])
+
+  // Only students you can see are ever acted on.
+  const chosen = sorted.filter((s) => ticked.has(s.id))
 
   if (!group) return <EmptyState text="No group selected." />
 
@@ -98,6 +108,25 @@ export default function Students() {
             </Link>
           </div>
         </div>
+        {chosen.length > 0 && (
+          <div className="bulk-bar" role="group" aria-label="Selected students">
+            <b>{chosen.length} selected</b>
+            <button type="button" className="btn btn-sm" onClick={() => setRemoving({ action: 'left', list: chosen })}>
+              Mark left
+            </button>
+            {term && (
+              <button type="button" className="btn btn-sm" onClick={() => setRemoving({ action: 'term', list: chosen })}>
+                Remove from term
+              </button>
+            )}
+            <button type="button" className="btn btn-sm" onClick={() => setRemoving({ action: 'delete', list: chosen })}>
+              Delete
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTicked(new Set())}>
+              Clear
+            </button>
+          </div>
+        )}
         {loading ? (
           <LoadingState />
         ) : sorted.length === 0 ? (
@@ -107,6 +136,14 @@ export default function Students() {
             <table className="data-table">
               <thead>
                 <tr>
+                  <th>
+                    <input
+                      type="checkbox"
+                      aria-label="Select all"
+                      checked={sorted.every((s) => ticked.has(s.id))}
+                      onChange={(e) => setTicked(e.target.checked ? new Set(sorted.map((s) => s.id)) : new Set())}
+                    />
+                  </th>
                   <th>ID</th>
                   <th>Name</th>
                   <th>Status</th>
@@ -119,6 +156,20 @@ export default function Students() {
                   const inTerm = term ? s.term_ids.includes(term.id) : false
                   return (
                     <tr key={s.id}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${s.display_name}`}
+                          checked={ticked.has(s.id)}
+                          onChange={() =>
+                            setTicked((prev) => {
+                              const next = new Set(prev)
+                              if (!next.delete(s.id)) next.add(s.id)
+                              return next
+                            })
+                          }
+                        />
+                      </td>
                       <td>{s.code}</td>
                       <td>
                         {inTerm ? <Link to={`/staff/student/${s.id}`}>{s.display_name}</Link> : s.display_name}
@@ -162,16 +213,7 @@ export default function Students() {
                             Edit / rename
                           </button>
                           {s.status === 'active' ? (
-                            <button
-                              className="btn btn-ghost btn-sm"
-                              onClick={() =>
-                                run(async () => {
-                                  await setStudentStatus(session!.token, s.id, 'left')
-                                  setMessage(`${s.display_name} marked as left and removed from revision pairs. Their record stays visible this term.`)
-                                  await Promise.all([load(), reloadTerm()])
-                                })
-                              }
-                            >
+                            <button className="btn btn-ghost btn-sm" onClick={() => setRemoving({ action: 'left', list: [s] })}>
                               Mark left
                             </button>
                           ) : (
@@ -207,17 +249,7 @@ export default function Students() {
                             </button>
                           )}
                           {term && inTerm && (
-                            <button
-                              className="btn btn-ghost btn-sm"
-                              onClick={() => {
-                                if (window.confirm(`Remove ${s.display_name} from ${term.name}? Their lines and results for this term will be deleted.`)) {
-                                  void run(async () => {
-                                    await removeEnrolment(session!.token, term.id, s.id)
-                                    await Promise.all([load(), reloadTerm()])
-                                  })
-                                }
-                              }}
-                            >
+                            <button className="btn btn-ghost btn-sm" onClick={() => setRemoving({ action: 'term', list: [s] })}>
                               Remove from term
                             </button>
                           )}
@@ -251,18 +283,7 @@ export default function Students() {
                           >
                             Export data
                           </button>
-                          <button
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => {
-                              if (window.confirm(`Permanently delete ${s.display_name} and ALL their records, notes and history? This cannot be undone.`)) {
-                                void run(async () => {
-                                  await deleteStudent(session!.token, s.id)
-                                  setMessage(`${s.display_name} deleted.`)
-                                  await Promise.all([load(), reloadTerm()])
-                                })
-                              }
-                            }}
-                          >
+                          <button className="btn btn-ghost btn-sm" onClick={() => setRemoving({ action: 'delete', list: [s] })}>
                             Delete
                           </button>
                         </div>
@@ -275,6 +296,22 @@ export default function Students() {
           </div>
         )}
       </div>
+      {removing && (
+        <RemoveStudents
+          action={removing.action}
+          list={removing.list}
+          term={term}
+          onClose={closeRemoving}
+          onDone={(m) => {
+            setRemoving(null)
+            setTicked(new Set())
+            setError(null)
+            setMessage(m)
+            void load()
+            void reloadTerm()
+          }}
+        />
+      )}
       {editing && (
         <Dialog title={`Edit ${editing.display_name}`} onClose={() => setEditing(null)} wide>
           <StudentForm
@@ -297,7 +334,8 @@ export default function Students() {
 /** A3: "Add a Student" (its own menu button). */
 export function AddStudent() {
   const { session } = useAuth()
-  const { group } = useTerm()
+  const { group, reloadTerm } = useTerm()
+  const [error, setError] = useState<string | null>(null)
   const [students, setStudents] = useState<AdminStudent[]>([])
   const [created, setCreated] = useState<CreatedStudent | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -326,15 +364,28 @@ export function AddStudent() {
           students={students}
           onDone={({ created: c, message: m }) => {
             setCreated(c ?? null)
+            setError(null)
             setMessage(m)
             setFormKey((k) => k + 1)
             void load()
           }}
         />
+        {error && <ErrorBanner text={error} />}
         {message && !created && <SuccessBanner text={message} />}
         {created && (
           <NewStudentCard
             {...created}
+            onUndo={async () => {
+              setError(null)
+              try {
+                await undoAddStudent(session!.token, created.id)
+                setMessage(`${created.name} was not added after all.`)
+                setCreated(null)
+                await Promise.all([load(), reloadTerm()])
+              } catch (e) {
+                setError(friendlySqlError(e, DEC_SQL))
+              }
+            }}
             onClose={() => {
               setCreated(null)
               setMessage(null)

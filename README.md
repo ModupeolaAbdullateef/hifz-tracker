@@ -16,7 +16,7 @@ hosted on GitHub Pages via GitHub Actions. The specification is
 | --- | --- | --- |
 | Admin | Admin code, then pick their name (only teachers given admin access are listed) or type it | Every class, every page, and ended classes on the Archive page |
 | Teacher | Their class code (e.g. Brothers or Sisters), then pick their name | Only the open classes they teach; with more than one, they pick the class at the top |
-| Student | Student login (ID or name + 4-digit PIN), or their personal link | Their Weekly Record (where they write their revision), My progress and Reminders |
+| Student | Student login (ID or name + 4-digit PIN), or their personal link | Their Weekly Record (where they write their revision and tick their partner revision), My targets, My progress, Highlights and Reminders |
 
 Staff stay logged in on a device for 12 hours.
 
@@ -50,11 +50,19 @@ Staff stay logged in on a device for 12 hours.
 - **Import**: upload “Record sheets - Brothers.xlsx” / “Sisters.xlsx”. The
   preview shows counts, unreadable rows, and any student whose portal totals
   differ from Excel's own (columns P–V) before anything is saved.
-- **Terms**: create a 10-week term (optionally copying every student's lines
-  from the last term), move or cancel a week, move old terms to history.
+- **Terms**: create a 10-week term by ticking who is continuing (they take
+  their lines, current juz and total so far with them), rename a term, move or
+  cancel a week, add a replacement date for a cancelled week, move old terms to
+  history. Breaks added here show on the home page with the term dates.
+- **Attendance**: weekly attendance for the ticked students, to print or PDF.
+- **Term report**: figures worked out from the term, with wording carried over
+  from the last report; print, PDF or Word.
+- **Other courses**: the other courses shown on the home page.
 - **Students**: add (with line templates), rename (the link stays the same),
   mark as left (removed from pairs, record kept), archive, new PIN, export or
-  permanently delete a student's data (UK GDPR).
+  permanently delete a student's data (UK GDPR). Tick several students to mark
+  them left, remove them from the term or delete them together. **Undo** is
+  offered just after adding a student.
 - **Registration**: who's registered this term and who has paid.
 - **Partners**: pairs or threes; duplicates are shown in red; printable cards.
 - **Teachers**: tick the class or classes each teacher teaches. New teachers

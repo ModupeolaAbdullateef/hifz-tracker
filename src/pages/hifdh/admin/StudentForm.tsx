@@ -30,6 +30,7 @@ const DEFAULT_LINES = ['New Hifdh', 'Planned pages', 'Juz', 'Revision', 'Juz tes
 type PrevChoice = 'five' | 'whole' | 'none'
 
 export interface CreatedStudent {
+  id: string
   name: string
   link: string
   pin: string
@@ -145,7 +146,7 @@ export default function StudentForm({
       await reloadTerm()
       const extra = warnings.length ? ` Not saved: ${[...new Set(warnings)].join(' ')}` : ''
       if (isNew) {
-        onDone({ created: { name, link: studentLink(res.link_token), pin: res.pin }, message: `${name} added.${extra}` })
+        onDone({ created: { id: res.id, name, link: studentLink(res.link_token), pin: res.pin }, message: `${name} added.${extra}` })
       } else {
         onDone({ message: `${name} updated everywhere. Their link and PIN are unchanged.${extra}` })
       }
@@ -301,7 +302,7 @@ export default function StudentForm({
   )
 }
 
-export function NewStudentCard({ name, link, pin, onClose }: CreatedStudent & { onClose: () => void }) {
+export function NewStudentCard({ name, link, pin, onUndo, onClose }: CreatedStudent & { onUndo: () => void; onClose: () => void }) {
   const message = `Assalamu alaikum ${name}. Your Hifdh record: ${link} \nYour PIN: ${pin}\nOr tap Student login on the website and enter your name and PIN.`
   return (
     <div className="warning-box" style={{ marginTop: 16 }}>
@@ -323,6 +324,9 @@ export function NewStudentCard({ name, link, pin, onClose }: CreatedStudent & { 
         </a>
         <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
           Done
+        </button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onUndo}>
+          Undo: added by mistake
         </button>
       </div>
     </div>

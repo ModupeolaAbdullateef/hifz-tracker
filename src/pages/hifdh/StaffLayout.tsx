@@ -59,6 +59,7 @@ const NAV: NavSection[] = [
       { to: '/staff/admin/students', label: 'Students', icon: 'users', sub: 'Edit or rename, mark leavers and send personal links.' },
       { to: '/staff/admin/partners', label: 'Partners', icon: 'link', sub: 'Revision pairs (or a three) for this term.' },
       { to: '/staff/admin/registration', label: 'Registration', icon: 'check', sub: 'Who is registered this term and who has paid.' },
+      { to: '/staff/admin/attendance', label: 'Attendance', icon: 'cal', sub: 'Weekly attendance for the students you choose, to print or save as PDF.' },
       { to: '/staff/admin/enquiries', label: 'Enquiries', icon: 'inbox', sub: 'Interest forms sent from the home page.' },
     ],
   },
@@ -66,7 +67,7 @@ const NAV: NavSection[] = [
     title: 'Set-up',
     adminOnly: true,
     items: [
-      { to: '/staff/admin/terms', label: 'Terms', icon: 'cal', sub: '10-week terms, their class dates and returning students.' },
+      { to: '/staff/admin/terms', label: 'Terms', icon: 'cal', sub: '10-week terms, their class dates, breaks and returning students.' },
       { to: '/staff/admin/teachers', label: 'Teachers', icon: 'grad', sub: 'Teachers, their initials and the classes they teach.' },
       {
         to: '/staff/admin/archive',
@@ -75,6 +76,7 @@ const NAV: NavSection[] = [
         sub: 'End a class when it finishes, view or export ended classes, reopen one, or add a new class.',
       },
       { to: '/staff/admin/codes', label: 'Codes', icon: 'key', sub: 'The login codes for each group and for admin.' },
+      { to: '/staff/admin/courses', label: 'Other courses', icon: 'layers', sub: 'The other courses shown on the home page.' },
       { to: '/staff/admin/tips', label: 'Tips', icon: 'star', sub: 'Tips and announcements shown on the public pages.' },
       { to: '/staff/admin/docs', label: 'Resources', icon: 'book', sub: 'Upload documents for the public Resources page (formerly Useful docs).' },
     ],
@@ -84,6 +86,7 @@ const NAV: NavSection[] = [
     adminOnly: true,
     items: [
       { to: '/staff/admin/import', label: 'Import', icon: 'upload', sub: 'Bring in the Brothers and Sisters record sheets.' },
+      { to: '/staff/admin/report', label: 'Term report', icon: 'chart', sub: 'A report for this class and term, to PDF or Word.' },
       { to: '/staff/admin/export', label: 'Export', icon: 'download', sub: 'The Overview or any student record, to PDF or Excel.' },
       { to: '/staff/admin/audit', label: 'Audit', icon: 'history', sub: 'Who changed what, and when. Undo a change.' },
     ],

@@ -3,7 +3,8 @@ import { Link, useLocation, useParams } from 'react-router-dom'
 import { PublicTop } from '../../components/PublicLayout'
 import { ErrorBanner, LoadingState } from '../../components/LoadingAndEmpty'
 import { formatUKDate, todayLondonISO } from '../../lib/dates'
-import { friendlySqlError, studentOpen, studentRevision } from '../../hifdh/api'
+import { friendlySqlError, studentOpen, studentRevision, DEC_SQL, studentPartnerCheck } from '../../hifdh/api'
+import StudentTargets from '../../hifdh/StudentTargets'
 import { RevisionPortionList } from '../../hifdh/components'
 import { RecordGrid } from '../../hifdh/RecordGrid'
 import { buildTermView, type StudentView } from '../../hifdh/model'
@@ -148,11 +149,13 @@ function StudentBar({ name, onExit }: { name: string; onExit: () => void }) {
   )
 }
 
-type Tab = 'week' | 'progress' | 'reminders'
+type Tab = 'week' | 'targets' | 'progress' | 'highlights' | 'reminders'
 
 const TABS: [Tab, string][] = [
   ['week', 'Weekly Record'],
+  ['targets', 'My targets'],
   ['progress', 'My progress'],
+  ['highlights', 'Highlights'],
   ['reminders', 'Reminders'],
 ]
 
@@ -162,7 +165,7 @@ function focusWeek(weeks: Week[], today: string): Week | undefined {
   return weeks.find((w) => w.class_date >= today && !w.cancelled) ?? weeks.find((w) => w.week_number === nowWeek) ?? weeks[0]
 }
 
-/** S9: three things only - Weekly Record, My progress and Reminders. */
+/** S9: only their own record. Points 56 and 57 (23/12/2026) add Highlights and My targets. */
 function RecordView({
   data,
   link,
@@ -213,8 +216,19 @@ function RecordView({
               window.scrollTo(0, 0)
             }}
           />
+        ) : tab === 'targets' ? (
+          <StudentTargets
+            sv={current.sv}
+            payload={current.payload}
+            week={focusWeek(current.payload.weeks, today) ?? current.payload.weeks[0]}
+            link={link}
+            pin={pin}
+            onReload={onReload}
+          />
         ) : tab === 'progress' ? (
           <ProgressTab data={data} views={views} today={today} />
+        ) : tab === 'highlights' ? (
+          <HighlightsTab data={data} views={views} today={today} />
         ) : (
           <RemindersTab sv={current.sv} payload={current.payload} today={today} />
         )}
@@ -262,6 +276,14 @@ function WeeklyTab({
         }
         await onReload()
       }}
+      onPartnerCheck={async (iListened, partnerListened) => {
+        try {
+          await studentPartnerCheck(link, pin, payload.term.id, week.week_number, iListened, partnerListened)
+        } catch (e) {
+          throw new Error(friendlySqlError(e, DEC_SQL))
+        }
+        await onReload()
+      }}
       onRecord={onRecord}
     />
   )
@@ -279,10 +301,6 @@ function ProgressTab({
   const [termIdx, setTermIdx] = useState(0)
   const { sv, payload } = views[termIdx] ?? views[0]
   const weeks = payload.weeks
-  const map = data.memorised ?? []
-  // Juz passed in a test in any term count on the Quran map.
-  const passed = useMemo(() => [...new Set(views.flatMap((v) => passedJuz(v.sv)))].sort((a, b) => a - b), [views])
-  const known = useMemo(() => knownPages(map, passed).size, [map, passed])
   const t = sv.totals
   const juzNow = sv.juz.get(currentWeekNumber(weeks, today))
   const target = overallTarget(sv)
@@ -323,12 +341,12 @@ function ProgressTab({
         </div>
       )}
 
-      <Panel title={`${payload.term.name}: all 10 weeks`}>
+      <Panel title={`${payload.term.name}: all ${weeks.length} weeks`}>
         <RecordGrid sv={sv} weeks={weeks} currentWeek={termIdx === 0 ? currentWeekNumber(weeks, today) : 0} />
       </Panel>
 
       <div className="stats" style={{ marginTop: '1rem' }}>
-        <Stat value={t.totalMemorised} label="Total memorised (pages)" />
+        <Stat value={t.totalMemorised} label="Total memorised (pages)" note={`${Number(sv.student.pages_before ?? 0)} before this term + ${t.pagesDone} this term`} />
         <Stat value={t.expectedByNow} label="Expected by now" />
         <Stat value={t.status ?? '—'} label="Status" tone={t.status === 'Behind' ? 'crit' : t.status ? 'good' : undefined} />
         <Stat
@@ -339,44 +357,62 @@ function ProgressTab({
         />
       </div>
 
+      <Panel title={sv.partners.length > 1 ? 'Revision partners' : 'Revision partner'}>
+        {sv.partners.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>
+            Not paired yet.
+          </p>
+        ) : (
+          <div className="stack" style={{ gap: '.6rem' }}>
+            {sv.partners.map((p) => (
+              <div className="partner-box" key={p}>
+                <span className="avatar">{initialsOf(p)}</span>
+                <b>{p}</b>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+
+      <StudentNotes sv={sv} weeks={weeks} />
+    </>
+  )
+}
+
+/** Point 56: the summary sections in their own tab: Quran memorisation, targets, milestones and new Hifdh. */
+function HighlightsTab({
+  data,
+  views,
+  today,
+}: {
+  data: StudentOpenPayload
+  views: { payload: TermPayload; sv: StudentView }[]
+  today: string
+}) {
+  const { sv, payload } = views[0]
+  const weeks = payload.weeks
+  const map = data.memorised ?? []
+  // Juz passed in a test in any term count on the Quran map.
+  const passed = useMemo(() => [...new Set(views.flatMap((v) => passedJuz(v.sv)))].sort((a, b) => a - b), [views])
+  const known = useMemo(() => knownPages(map, passed).size, [map, passed])
+  return (
+    <>
       <div style={{ marginBottom: '1rem' }}>
         <QuranMap map={map} passed={passed} emptyHint="Your teacher has not filled in your Quran map yet. Juz you pass in a test will appear here." />
       </div>
-
       <div className="grid g2" style={{ alignItems: 'start', marginBottom: '1rem' }}>
-        <FinishPlanner known={known > 0 ? known : Math.round(views[0].sv.totals.totalMemorised)} fromMap={known > 0} pace={suggestedPace(views[0].sv)} />
+        <FinishPlanner known={known > 0 ? known : Math.round(sv.totals.totalMemorised)} fromMap={known > 0} pace={suggestedPace(sv)} />
         <div className="stack">
           <TermRing sv={sv} />
           <Milestones sv={sv} passed={passed} known={known} />
         </div>
       </div>
-
-      <div className="grid g2" style={{ alignItems: 'start', marginBottom: '1rem' }}>
+      <div className="grid g2" style={{ alignItems: 'start' }}>
         <WeeklyPagesChart sv={sv} weeks={weeks} currentWeek={currentWeekNumber(weeks, today)} />
-        <div className="stack">
-          <Panel title={sv.partners.length > 1 ? 'Revision partners' : 'Revision partner'}>
-            {sv.partners.length === 0 ? (
-              <p className="muted" style={{ margin: 0 }}>
-                Not paired yet.
-              </p>
-            ) : (
-              <div className="stack" style={{ gap: '.6rem' }}>
-                {sv.partners.map((p) => (
-                  <div className="partner-box" key={p}>
-                    <span className="avatar">{initialsOf(p)}</span>
-                    <b>{p}</b>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Panel>
-          {views.length > 1 && (
-            <TermsChart views={views.map((v, i) => ({ name: v.payload.term.name, total: v.sv.totals.totalMemorised, now: i === termIdx }))} />
-          )}
-        </div>
+        {views.length > 1 && (
+          <TermsChart views={views.map((v, i) => ({ name: v.payload.term.name, total: v.sv.totals.totalMemorised, now: i === 0 }))} />
+        )}
       </div>
-
-      <StudentNotes sv={sv} weeks={weeks} />
     </>
   )
 }

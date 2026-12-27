@@ -154,7 +154,7 @@ export default function StudentPage() {
               onOpen={canEdit ? (lineId, week) => setCell({ lineId, week }) : undefined}
             />
             <p className="field-hint" style={{ marginTop: 8 }}>
-              Total memorised {t.totalMemorised} · expected by now {t.expectedByNow} · projected {t.totalProjected} · attendance{' '}
+              Total memorised {t.totalMemorised} pages ({Number(sv.student.pages_before ?? 0)} before this term + {t.pagesDone} this term) · expected by now {t.expectedByNow} · projected {t.totalProjected} · attendance{' '}
               {t.attendancePct === null ? '—' : `${t.attendancePct}%`} ({t.weeksAbsent} week{t.weeksAbsent === 1 ? '' : 's'} absent)
               {canEdit ? '. Tap a cell to set the plan and mark the result.' : ''}
             </p>

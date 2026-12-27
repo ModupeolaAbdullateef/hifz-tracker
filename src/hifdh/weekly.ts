@@ -98,24 +98,6 @@ export const revisionLines = (sv: StudentView) => sv.lines.filter((l) => isRevis
 export const newHifdhLine = (sv: StudentView) => sv.lines.find((l) => l.type === 'new_hifdh') ?? null
 
 /**
- * Feedback 09/12/2026: the items that make a week complete: New Hifdh and the
- * previous pages line (the first two on the Weekly Record). A student with
- * neither needs every item the teacher marks.
- */
-export function requiredLines(sv: StudentView): Line[] {
-  const first = [newHifdhLine(sv), prevLine(sv)].filter((l): l is Line => !!l && l.has_done)
-  if (first.length > 0) return first
-  return sv.lines.filter((l) => l.has_done && !isRevisionLine(l) && l.type !== 'juz_tests' && l.type !== 'planned_pages')
-}
-
-/** True once the required items for the week are filled in, or the student is absent (used for the Overview colour). */
-export function isWeekFilled(sv: StudentView, week: number): boolean {
-  if (sv.absentWeeks.has(week)) return true
-  const required = requiredLines(sv)
-  return required.length > 0 && required.every((l) => !!sv.cells.get(l.id)?.find((c) => c.week === week)?.result)
-}
-
-/**
  * Feedback 10/12/2026: a student is in Done only once a teacher or the admin
  * taps "Mark as done", or the admin marks them absent. Filling in the items
  * alone leaves them in To do.
@@ -125,41 +107,61 @@ export function isWeekRecorded(sv: StudentView, week: number): boolean {
 }
 
 /**
- * The cells a teacher marks in a week: everything with a done row except the
- * student's own revision and the Planned pages line, and the Juz tests line
- * only in a week with a test.
- */
-export function teacherCells(sv: StudentView, week: number): WeekCell[] {
-  const out: WeekCell[] = []
-  for (const l of sv.lines) {
-    if (!l.has_done || isRevisionLine(l) || l.type === 'planned_pages') continue
-    const c = sv.cells.get(l.id)?.find((x) => x.week === week)
-    if (!c || c.cancelled) continue
-    if (l.type === 'juz_tests' && !c.isTest) continue
-    out.push(c)
-  }
-  return out
-}
-
-/**
- * One colour per student per week, for the collapsed row (feedback
- * 09/12/2026). Only the items a teacher marks count, not the student's own
- * revision or the Juz tests line in a week without a test. Red or amber
- * shows as soon as it is entered; green only once New Hifdh and the
- * previous pages are both filled in and everything entered is done in full.
+ * Point 51 (23/12/2026): the Overview colours each week by New Hifdh only.
+ * Green: target met. Amber: anything below the target, including 0 or N.
+ * Red: absent (green inside an absence exception, 7.4). Previous pages,
+ * Tajweed, tests and revision never change it.
  */
 export function weekSummaryColour(sv: StudentView, week: number): CellColour {
   if (sv.absentWeeks.has(week)) return sv.exceptionWeeks.has(week) ? 'green' : 'red'
-  const cells = teacherCells(sv, week)
-  const entered = cells.filter((c) => c.result)
-  const colours = entered.map((c) => c.colour)
-  if (colours.includes('red')) return 'red'
-  if (colours.includes('test-fail')) return 'test-fail'
-  if (colours.includes('amber')) return 'amber'
-  if (cells.some((c) => c.isTest && !c.result)) return 'test-due'
-  if (!isWeekFilled(sv, week)) return 'none'
-  if (colours.includes('test-pass')) return 'test-pass'
-  return colours.length > 0 ? 'green' : 'none'
+  const nh = newHifdhLine(sv)
+  const cell = nh && sv.cells.get(nh.id)?.find((c) => c.week === week)
+  if (!cell || cell.cancelled || !cell.result || cell.kind === 'empty') return 'none'
+  if (cell.kind === 'Y' || cell.kind === 'pass') return 'green'
+  return cell.colour === 'green' ? 'green' : 'amber'
+}
+
+export interface TaskCircle {
+  letter: 'N' | 'J' | '5' | 'T' | 'R'
+  label: string
+  done: boolean
+}
+
+/** Point 54: the key at the top of the Weekly Record, in the order the circles appear. */
+export const TASK_KEY: { letter: TaskCircle['letter']; label: string }[] = [
+  { letter: 'N', label: 'New Hifdh' },
+  { letter: 'J', label: 'Juz test' },
+  { letter: '5', label: '5 previous pages' },
+  { letter: 'T', label: 'Tajweed' },
+  { letter: 'R', label: 'Revision' },
+]
+
+/**
+ * Point 54: one circle per task this student has this week. It fills once
+ * the task is done: pages entered, Y for previous pages and Tajweed, any
+ * result for a juz test, and every revision box written by the student. 0,
+ * N and part done previous pages stay empty.
+ */
+export function taskCircles(sv: StudentView, week: number): TaskCircle[] {
+  const kindOf = (l: Line | null) => (l ? sv.cells.get(l.id)?.find((c) => c.week === week) : undefined)
+  const out: TaskCircle[] = []
+  const add = (letter: TaskCircle['letter'], done: boolean) =>
+    out.push({ letter, label: TASK_KEY.find((k) => k.letter === letter)!.label, done })
+
+  const nh = newHifdhLine(sv)
+  if (nh) {
+    const c = kindOf(nh)
+    add('N', c?.kind === 'Y' || (c?.kind === 'part' && Number(c.result?.value) > 0))
+  }
+  const test = testThisWeek(sv, week)
+  if (test) add('J', !!test.cell.result)
+  const prev = prevLine(sv)
+  if (prev) add('5', kindOf(prev)?.kind === 'Y')
+  const tajweed = tajweedLine(sv)
+  if (tajweed) add('T', kindOf(tajweed)?.kind === 'Y')
+  const revisions = revisionLines(sv)
+  if (revisions.length) add('R', revisions.every((l) => sv.revisionText.has(`${l.id}:${week}`)))
+  return out
 }
 
 /** Days after a class that teachers can still change that week (feedback 10/12/2026). */

@@ -4,14 +4,14 @@ import { EmptyState, ErrorBanner } from '../../components/LoadingAndEmpty'
 import { useAuth } from '../../context/AuthContext'
 import { formatUKDate } from '../../lib/dates'
 import { friendlySqlError, staffOwnRevision } from '../../hifdh/api'
-import { colourClass, SyncStrip } from '../../hifdh/components'
+import { SyncStrip } from '../../hifdh/components'
 import type { StudentView } from '../../hifdh/model'
 import type { Week } from '../../hifdh/rules'
-import { CurrentJuz, entryColour } from '../../hifdh/StaffCells'
-import { currentWeekNumber, isRevisionLine } from '../../hifdh/rules'
+import { CurrentJuz } from '../../hifdh/StaffCells'
+import { currentWeekNumber } from '../../hifdh/rules'
 import { useTerm } from '../../hifdh/TermContext'
 import WeekScreen from '../../hifdh/WeekScreen'
-import { isWeekRecorded, teacherCanEditWeek, teacherEditUntil, testThisWeek } from '../../hifdh/weekly'
+import { isWeekRecorded, TASK_KEY, taskCircles, teacherCanEditWeek, teacherEditUntil, testThisWeek } from '../../hifdh/weekly'
 import { Icon, PageHead } from '../../ui'
 
 type Show = 'all' | 'todo' | 'done'
@@ -219,10 +219,21 @@ export default function Record() {
 
       {students.length === 0 && <EmptyState text={show === 'todo' ? 'Everyone is recorded for this week.' : 'Nobody matches.'} />}
 
+      <ul className="task-key" aria-label="What the circles mean">
+        {TASK_KEY.map((k) => (
+          <li key={k.letter}>
+            <span className={`task-dot task-dot--${k.letter} is-done`} aria-hidden="true">
+              {k.letter}
+            </span>
+            {k.label}
+          </li>
+        ))}
+      </ul>
+
       <ul className="rec-list">
         {students.map((sv) => (
           <li key={sv.student.id}>
-            <StudentRow sv={sv} week={week} onOpen={() => setQuery({ s: sv.student.id, w: week })} />
+            <StudentRow sv={sv} week={week} noClass={wk.cancelled} onOpen={() => setQuery({ s: sv.student.id, w: week })} />
           </li>
         ))}
       </ul>
@@ -233,7 +244,7 @@ export default function Record() {
 /** Feedback 10/12/2026: done only once a teacher or the admin taps "Mark as done" (or the admin marks Absent). */
 const isRecorded = isWeekRecorded
 
-function StudentRow({ sv, week, onOpen }: { sv: StudentView; week: number; onOpen: () => void }) {
+function StudentRow({ sv, week, noClass, onOpen }: { sv: StudentView; week: number; noClass: boolean; onOpen: () => void }) {
   const absent = sv.absentWeeks.has(week)
   const juz = sv.juz.get(week)
   const recorded = isRecorded(sv, week)
@@ -252,14 +263,20 @@ function StudentRow({ sv, week, onOpen }: { sv: StudentView; week: number; onOpe
       {absent ? (
         <span className="pill pill-crit">Absent</span>
       ) : (
-        <span className="rec-dots" aria-hidden="true">
-          {sv.lines
-            .filter((l) => l.has_done && !isRevisionLine(l) && (l.type !== 'juz_tests' || test?.line.id === l.id))
-            .map((l) => {
-              const c = sv.cells.get(l.id)?.find((x) => x.week === week)
-              return <span key={l.id} className={`rec-dot ${c?.result ? colourClass(entryColour(c)) : ''}`} />
-            })}
-        </span>
+        !noClass && (
+          <span className="rec-dots">
+            {taskCircles(sv, week).map((c) => (
+              <span
+                key={c.letter}
+                role="img"
+                aria-label={`${c.label}: ${c.done ? 'done' : 'not done yet'}`}
+                className={`task-dot task-dot--${c.letter} ${c.done ? 'is-done' : ''}`}
+              >
+                {c.letter}
+              </span>
+            ))}
+          </span>
+        )
       )}
       <Icon name="chevron" className="ico rec-row__chev" />
     </button>

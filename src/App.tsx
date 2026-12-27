@@ -19,6 +19,9 @@ import Teachers from './pages/hifdh/admin/Teachers'
 import Archive from './pages/hifdh/admin/Archive'
 import Import from './pages/hifdh/admin/Import'
 import Export from './pages/hifdh/admin/Export'
+import Attendance from './pages/hifdh/admin/Attendance'
+import Courses from './pages/hifdh/admin/Courses'
+import TermReport from './pages/hifdh/admin/TermReport'
 import Audit from './pages/hifdh/admin/Audit'
 import Codes from './pages/hifdh/admin/Codes'
 import Tips from './pages/admin/Tips'
@@ -54,6 +57,9 @@ export default function App() {
           <Route path="admin/archive" element={<Archive />} />
           <Route path="admin/import" element={<Import />} />
           <Route path="admin/export" element={<Export />} />
+          <Route path="admin/attendance" element={<Attendance />} />
+          <Route path="admin/report" element={<TermReport />} />
+          <Route path="admin/courses" element={<Courses />} />
           <Route path="admin/audit" element={<Audit />} />
           <Route path="admin/codes" element={<Codes />} />
           <Route path="admin/tips" element={<Tips />} />

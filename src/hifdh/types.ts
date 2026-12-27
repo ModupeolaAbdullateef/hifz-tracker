@@ -115,8 +115,53 @@ export interface TermPayload {
   pairs: Pair[]
   notes: Note[]
   selfchecks: SelfCheck[]
+  /** Point 55: "I listened to my partner" and "My partner listened to me", by week. */
+  partner_checks?: PartnerCheck[]
+  /** Point 57: the student's own revision focus (sent only to that student). */
+  focus?: FocusItem[]
   /** Who a teacher or the admin has marked done, by week (hifdh-week-done.sql; staff only). */
   done?: WeekDone[]
+}
+
+export interface PartnerCheck {
+  student_id: string
+  week: number
+  i_listened: boolean
+  partner_listened: boolean
+}
+
+export interface FocusItem {
+  id: string
+  week: number
+  text: string
+  /** How many times the student has revisited it that week. */
+  times: number
+}
+
+/** Point 58: the written part of a term report, by section. */
+export type ReportBody = Record<string, string>
+
+/** Point 61. */
+export interface Break {
+  id: number
+  name: string
+  start_date: string
+  end_date: string
+}
+
+export interface PublicCalendar {
+  terms: { id: number; name: string; group_name: string; start_date: string; end_date: string }[]
+  breaks: Break[]
+}
+
+/** Point 62: another course shown on the home page. */
+export interface Course {
+  id: number
+  name: string
+  summary: string | null
+  schedule: string | null
+  status: 'running' | 'soon' | 'finished'
+  shown: boolean
 }
 
 export interface WeekDone {

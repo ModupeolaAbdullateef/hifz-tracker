@@ -197,7 +197,7 @@ export function RecordSummary({ sv, weeks, currentWeek }: { sv: StudentView; wee
       </div>
       <div className="rg-top__side">
         <span className="num">
-          {fmt(progress.done)} / {fmt(progress.target)} pages
+          {fmt(progress.done)} / {fmt(progress.target)} pages this term
         </span>
         {status && (
           <>

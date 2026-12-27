@@ -35,6 +35,8 @@ export interface Week {
   week_number: number
   class_date: string // YYYY-MM-DD
   cancelled: boolean
+  /** Point 60: the cancelled week this added week stands in for. */
+  replaces?: number | null
 }
 
 export interface Line {

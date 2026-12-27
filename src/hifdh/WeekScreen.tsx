@@ -45,6 +45,8 @@ export interface WeekScreenProps {
   onAbsent?: (absent: boolean) => Promise<void>
   onWeekNote?: (text: string) => Promise<void>
   onRevision?: (lineId: string, text: string) => Promise<void>
+  /** Point 55: students tick "I listened to my partner" and "My partner listened to me". */
+  onPartnerCheck?: (iListened: boolean, partnerListened: boolean) => Promise<void>
   /** A teacher viewing their own linked student record writes their own revision (post-live feedback 1). */
   ownRevision?: boolean
   /** Opens the student record page with the full 10 weeks (point 43). */
@@ -195,7 +197,7 @@ export default function WeekScreen(props: WeekScreenProps) {
         </div>
         <div className="wk-progress" title="Pages memorised this term against this term's target">
           <span className="num">
-            {progress.done} / {progress.target} pages
+            {progress.done} / {progress.target} pages this term
           </span>
           <span className="wk-progress__bar" aria-hidden="true">
             <i style={{ width: `${progress.pct}%` }} />
@@ -303,6 +305,16 @@ export default function WeekScreen(props: WeekScreenProps) {
               onSave={props.onRevision ? (text) => run(() => props.onRevision!(line.id, text)) : undefined}
             />
           ))}
+
+          {(sv.partners.length > 0 || sv.partnerChecks.has(w)) && (
+            <PartnerSection
+              key={`partner:${w}`}
+              several={sv.partners.length > 1}
+              iListened={!!sv.partnerChecks.get(w)?.i_listened}
+              partnerListened={!!sv.partnerChecks.get(w)?.partner_listened}
+              onSave={mode === 'student' && props.onPartnerCheck ? (i, p) => run(() => props.onPartnerCheck!(i, p)) : undefined}
+            />
+          )}
         </>
       )}
 
@@ -588,6 +600,45 @@ function RevisionSection({
           {marked.initials ? ` ${marked.initials}` : ''}
         </p>
       )}
+    </Section>
+  )
+}
+
+/** Point 55: ticked by the student; the teacher sees both. */
+function PartnerSection({
+  several,
+  iListened,
+  partnerListened,
+  onSave,
+}: {
+  several: boolean
+  iListened: boolean
+  partnerListened: boolean
+  onSave?: (iListened: boolean, partnerListened: boolean) => Promise<void>
+}) {
+  const [busy, setBusy] = useState(false)
+  async function save(i: boolean, p: boolean) {
+    setBusy(true)
+    await onSave?.(i, p)
+    setBusy(false)
+  }
+  return (
+    <Section
+      tone="partner"
+      icon="P"
+      title={several ? 'Revision partners' : 'Revision partner'}
+      aside={<span className="wk-by">Ticked by student</span>}
+    >
+      <div className="wk-partner">
+        <label className="tick-box">
+          <input type="checkbox" checked={iListened} disabled={!onSave || busy} onChange={(e) => void save(e.target.checked, partnerListened)} />
+          <span>I listened to my partner</span>
+        </label>
+        <label className="tick-box">
+          <input type="checkbox" checked={partnerListened} disabled={!onSave || busy} onChange={(e) => void save(iListened, e.target.checked)} />
+          <span>My partner listened to me</span>
+        </label>
+      </div>
     </Section>
   )
 }
